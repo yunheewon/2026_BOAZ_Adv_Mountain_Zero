@@ -9,7 +9,6 @@ import { PageHeader } from '../../components/PageHeader'
 import { Button } from '../../components/Button'
 import { Menu } from '../../components/Menu'
 import { Caret } from '../../components/Caret'
-import { ExampleBadge } from '../../components/Modal'
 import { SceneViewport } from '../../components/SceneViewport'
 import { fetchOptimalPlan } from '../../api/forksight'
 import { RISK_LABEL } from '../../data/labels'
@@ -42,12 +41,7 @@ export function OptimalPage({ workspace, result }: { workspace: Workspace; resul
       <StageNav workspace={workspace} stage="optimal" />
       <PageHeader
         title="최적 운영안"
-        subtitle={
-          <>
-            {`${workspace.name}  |  동일 조건 · ${minutes}분`}
-            {(plan?.isExample ?? true) && <ExampleBadge />}
-          </>
-        }
+        subtitle={`${workspace.name}  |  동일 조건 · ${minutes}분`}
       >
         <Button className="op__video" onClick={() => navigate(paths.simulation(workspace.id, 'optimal'))}>
           최적안 영상 보기
@@ -92,7 +86,7 @@ export function OptimalPage({ workspace, result }: { workspace: Workspace; resul
                 </Button>
               </>
             }
-            note={showRoute && !selected?.hasRoute ? `${vehicle} 경로는 예시 데이터에 없습니다.` : undefined}
+            note={showRoute && !selected?.hasRoute ? `${vehicle} 경로 데이터가 없습니다.` : undefined}
           />
           </div>
 

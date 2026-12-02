@@ -5,7 +5,6 @@
  * 예시 데이터를 돌려줍니다. 각 함수의 `TODO(API)` 주석 위치에서 fetch 로 바꾸면 되고,
  * 화면 컴포넌트는 이 파일의 함수 시그니처만 사용합니다.
  *
- * 응답에 `isExample: false` 를 넣으면 화면의 "예시 데이터" 표시가 사라집니다.
  */
 import type { FloorPlan, LayoutElement, OptimalPlan, SimulationResult, TrialResult } from '../types'
 import { exampleBaselineResult, exampleOptimalPlan, exampleRecognizedPlan } from '../data/example'

@@ -7,7 +7,6 @@ import { PageHeader } from '../../components/PageHeader'
 import { Button } from '../../components/Button'
 import { Menu } from '../../components/Menu'
 import { Caret } from '../../components/Caret'
-import { ExampleBadge } from '../../components/Modal'
 import { SceneAnchor, SceneViewport } from '../../components/SceneViewport'
 import { DEFAULT_CAMERA, type Camera } from '../../components/camera'
 import { RiskMarker } from '../../components/RiskMarker'
@@ -68,20 +67,13 @@ export function SimulationPage({ workspace, result, variant }: { workspace: Work
     (e) => e.id === selectedId || (playback.t >= e.timeSec - MARKER_BEFORE && playback.t <= e.timeSec + MARKER_AFTER),
   )
   const trialAction = result.actions.find((a) => a.id === trialId)
-  const isExample = isOptimal ? (optimal?.isExample ?? true) : result.isExample
-
   return (
     <div className="page">
       <GlobalNav />
       <StageNav workspace={workspace} stage="simulation" />
       <PageHeader
         title="시뮬레이션"
-        subtitle={
-          <>
-            {isOptimal ? '최적안' : '기준안'}
-            {isExample && <ExampleBadge />}
-          </>
-        }
+        subtitle={isOptimal ? '최적안' : '기준안'}
       >
         {isOptimal && <Button onClick={() => navigate(paths.simulation(workspace.id))}>기준안 보기</Button>}
       </PageHeader>
@@ -235,7 +227,6 @@ export function SimulationPage({ workspace, result, variant }: { workspace: Work
           )}
         </aside>
       </div>
-      <p className="sim__foot">선택한 위험 이벤트의 시간으로 이동해 장면을 확인할 수 있습니다.</p>
     </div>
   )
 }

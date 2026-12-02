@@ -199,7 +199,7 @@
   width: auto;
   margin: 0 56px 0 8px;
   font-size: 11px;
-  font-weight: 400;
+  font-weight: 500;
 }
 
 .playback--compact .playback__track input::-webkit-slider-runnable-track { height: 2px; }
@@ -316,12 +316,6 @@
 .sim__changes dt { color: var(--fs-muted); }
 .sim__changes dd { margin: 0; }
 
-.sim__foot {
-  margin: 31px 27px 28px;
-  color: var(--fs-muted);
-  font-size: 11px;
-}
-
 /* ---------- Trial floating window (Figma 07 / 07a) ---------- */
 .trial {
   position: absolute;
@@ -347,16 +341,20 @@
   touch-action: none;
 }
 
-.trial__title { font-size: 14px; font-weight: 500; }
+.trial__title { font-size: 14px; font-weight: 600; }
 
 .trial__close {
-  margin-right: 17px;
-  padding: 2px 4px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
   border: 0;
   border-radius: 4px;
   background: none;
   color: var(--fs-muted);
-  font-size: 11px;
+  font-size: 20px;
+  line-height: 1;
 }
 
 .trial__close:hover { background: var(--fs-subtle); }
@@ -388,6 +386,12 @@
 }
 
 .trial__scene .fs-scene { width: 100%; height: 100%; }
+.trial__scene .fs-scene__image { animation: trial-scene-change 0.22s ease-out; }
+
+@keyframes trial-scene-change {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
 
 .trial__playback {
   position: absolute;

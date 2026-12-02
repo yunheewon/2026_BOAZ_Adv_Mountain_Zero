@@ -4,7 +4,7 @@
   height: 36px;
   border-radius: 6px;
   font-size: 12px;
-  font-weight: 400;
+  font-weight: 600;
 }
 
 .plan {
@@ -85,7 +85,7 @@
 
 .plan__preview-title {
   font-size: 13px;
-  font-weight: 400;
+  font-weight: 600;
 }
 
 .plan__area {

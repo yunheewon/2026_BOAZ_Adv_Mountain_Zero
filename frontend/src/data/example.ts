@@ -9,8 +9,6 @@
  */
 import type { LayoutElement, OptimalPlan, RecommendedAction, RiskEvent, SimulationResult, Workspace } from '../types'
 
-export const EXAMPLE_NOTICE = '예시 데이터 · 실제 결과 아님'
-
 let seq = 0
 const el = (e: Omit<LayoutElement, 'id' | 'rotation'> & { rotation?: number }): LayoutElement => ({
   id: `ex-${++seq}`,

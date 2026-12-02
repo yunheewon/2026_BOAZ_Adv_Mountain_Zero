@@ -26,11 +26,3 @@ export function Modal({ children, onClose, labelledBy, className = '' }: ModalPr
     </div>
   )
 }
-
-export function ExampleBadge() {
-  return (
-    <span className="fs-example-badge" title="화면 설계용 예시 값입니다. 시뮬레이션 결과 API 연결 후 실제 값으로 바뀝니다.">
-      예시 데이터 · 실제 결과 아님
-    </span>
-  )
-}

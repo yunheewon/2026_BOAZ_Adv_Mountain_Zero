@@ -2,7 +2,6 @@ import { useRef, useState } from 'react'
 import baselineScene from '../../assets/figma/scenes/baseline.png'
 import optimalScene from '../../assets/figma/scenes/optimal.png'
 import { Button } from '../../components/Button'
-import { ExampleBadge } from '../../components/Modal'
 import { SceneViewport } from '../../components/SceneViewport'
 import { runTrial } from '../../api/forksight'
 import { usePlayback } from '../../hooks/usePlayback'
@@ -26,14 +25,14 @@ export function TrialWindow({
 }) {
   const [value, setValue] = useState(action.param.value)
   const [editing, setEditing] = useState(false)
+  const [layoutPreview, setLayoutPreview] = useState(false)
   const [state, setState] = useState<'setup' | 'running' | 'done'>('setup')
   const [trial, setTrial] = useState<TrialResult | null>(null)
   const [pos, setPos] = useState({ x: 333, y: 13 })
   const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null)
   const playback = usePlayback(result.durationSec, 134)
 
-  // 속도 조절은 배치가 같으므로 기준 장면, 설치형 조치는 설치된 장면을 보여 준다
-  const scene = action.id === 'A-speed' ? baselineScene : optimalScene
+  const scene = layoutPreview ? optimalScene : baselineScene
 
   const run = async () => {
     setState('running')
@@ -41,6 +40,14 @@ export function TrialWindow({
     const r = await runTrial(result, action.id, value)
     setTrial(r)
     setState('done')
+  }
+
+  const toggleEditing = () => {
+    if (!editing) {
+      setLayoutPreview(true)
+      if (state === 'done') setState('setup')
+    }
+    setEditing(!editing)
   }
 
   return (
@@ -68,16 +75,15 @@ export function TrialWindow({
           {action.title}
         </h2>
         <button className="trial__close" onClick={onClose}>
-          닫기&nbsp;&nbsp;×
+          <span aria-hidden>×</span>
+          <span className="visually-hidden">닫기</span>
         </button>
       </header>
-      <p className="trial__sub">
-        시험 설정 <ExampleBadge />
-      </p>
+      <p className="trial__sub">시험 설정</p>
       <hr className="trial__sep" />
 
       <div className="trial__scene">
-        <SceneViewport src={scene} imageWidth={1671} imageHeight={941} alt="시험 배치 장면" />
+        <SceneViewport key={scene} src={scene} imageWidth={1671} imageHeight={941} alt="시험 배치 장면" />
         {state === 'done' && (
           <div className="trial__playback">
             <PlaybackBar
@@ -97,7 +103,11 @@ export function TrialWindow({
 
       <div className="trial__param">
         <span className="trial__desc">{action.describe(value)}</span>
-        <Button size="sm" className={`trial__edit ${editing ? 'is-on' : ''}`} onClick={() => setEditing((v) => !v)}>
+        <Button
+          size="sm"
+          className={`trial__edit ${editing ? 'is-on' : ''}`}
+          onClick={toggleEditing}
+        >
           {editing ? '수정 완료' : '배치 수정'}
         </Button>
       </div>
@@ -137,11 +147,9 @@ export function TrialWindow({
             <dd>{arrow(trial.throughput[0], trial.throughput[1], '건')}</dd>
           </div>
         </dl>
-      ) : (
-        <p className="trial__hint">
-          {state === 'running' ? '시험 시뮬레이션을 실행하고 있습니다…' : `${action.tag} 설정을 확인한 뒤 시험을 실행하세요.`}
-        </p>
-      )}
+      ) : state === 'running' ? (
+        <p className="trial__hint" role="status">시험 시뮬레이션을 실행하고 있습니다…</p>
+      ) : null}
 
       <div className="trial__actions">
         <Button variant="primary" size="lg" className="trial__run" onClick={run} disabled={state === 'running'}>

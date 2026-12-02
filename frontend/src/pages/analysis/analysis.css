@@ -1,7 +1,7 @@
 /* ---------- 공통 ---------- */
 .an__title {
   font-size: 14px;
-  font-weight: 400;
+  font-weight: 600;
 }
 
 .an__bar {
@@ -28,7 +28,7 @@
 /* ---------- 결과 분석 (Figma 07c) ---------- */
 .an {
   display: grid;
-  grid-template-columns: 1fr 476px;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 31%);
   grid-template-rows: 252px 248px auto;
   gap: 14px 16px;
   margin: 5px 24px 32px;
@@ -74,27 +74,28 @@
 }
 
 .an__summary,
-.an__hotspots { padding: 12px 16px 0 15px; }
+.an__hotspots { padding: 16px 18px 0; }
 
 .an__rows { margin: 8px 0 0; }
 
 .an__rows div {
   display: grid;
-  grid-template-columns: 254px 1fr;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   height: 59px;
   border-bottom: 1px solid var(--fs-border);
 }
 
 .an__rows dt {
-  padding-left: 1px;
   color: var(--fs-muted);
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .an__rows dd {
   margin: 0;
   font-size: 17px;
+  font-weight: 500;
 }
 
 .an__hotspots ul {
@@ -109,11 +110,12 @@
   justify-content: space-between;
   width: 100%;
   height: 52px;
-  padding: 0 24px 0 1px;
+  padding: 0 4px 0 0;
   border: 0;
   border-bottom: 1px solid var(--fs-border);
   background: none;
   font-size: 12px;
+  font-weight: 500;
 }
 
 .an__hotspots button:hover:not(:disabled),
@@ -128,7 +130,7 @@
 
 .an__types-body {
   display: grid;
-  grid-template-columns: 472px 1fr;
+  grid-template-columns: minmax(360px, 34%) minmax(0, 1fr);
   margin-top: 13px;
   padding-top: 9px;
   border-top: 1px solid var(--fs-border);
@@ -144,13 +146,14 @@
 
 .an__typebars li {
   display: grid;
-  grid-template-columns: 84px 276px 1fr;
+  grid-template-columns: 84px minmax(140px, 1fr) 56px;
   align-items: center;
   height: 39px;
   font-size: 11px;
+  font-weight: 500;
 }
 
-.an__typebars li > span:nth-child(3) { padding-left: 29px; }
+.an__typebars li > span:nth-child(3) { padding-left: 16px; }
 
 .an__bar-slot { display: block; }
 .an__typebars .an__bar { height: 9px; }

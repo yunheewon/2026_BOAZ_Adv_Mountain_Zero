@@ -113,7 +113,7 @@
 .login-required__title {
   margin-bottom: 29px;
   font-size: 17px;
-  font-weight: 400;
+  font-weight: 600;
 }
 
 .login-required__body {
@@ -132,7 +132,7 @@
 .login-required__login {
   width: 140px;
   font-size: 12px;
-  font-weight: 400;
+  font-weight: 600;
 }
 
 /* ---------- 로그인 (디자인 없음) ---------- */

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { GlobalNav } from '../../components/GlobalNav'
 import { StageNav } from '../../components/StageNav'
 import { Button } from '../../components/Button'
@@ -140,6 +140,13 @@ export function LayoutPage({ workspace }: { workspace: Workspace }) {
     navigate(paths.plan(workspace.id))
   }
 
+  const updatePlanSize = (key: 'widthM' | 'heightM', value: number) => {
+    if (!Number.isFinite(value)) return
+    updateWorkspace(workspace.id, {
+      plan: { ...workspace.plan, [key]: Math.min(500, Math.max(1, Math.round(value * 10) / 10)) },
+    })
+  }
+
   const selected = elements.find((e) => e.id === selectedId) ?? null
   const empty = elements.length === 0
 
@@ -187,9 +194,14 @@ export function LayoutPage({ workspace }: { workspace: Workspace }) {
                 시뮬레이션 실행
               </Button>
             </div>
-            <p className="lpage__dims">
-              {widthM.toFixed(1)} m &times; {heightM.toFixed(1)} m
-            </p>
+            <div className="lpage__dims" aria-label="작업장 크기">
+              <span className="lpage__dims-label">작업장 크기</span>
+              <PlanSizeInput key={`width-${widthM}`} label="작업장 너비" value={widthM} onCommit={(value) => updatePlanSize('widthM', value)} />
+              <span className="lpage__dims-unit">m</span>
+              <span className="lpage__dims-times" aria-hidden>×</span>
+              <PlanSizeInput key={`height-${heightM}`} label="작업장 길이" value={heightM} onCommit={(value) => updatePlanSize('heightM', value)} />
+              <span className="lpage__dims-unit">m</span>
+            </div>
             <div className="lpage__viewport-wrap">
             <div className="lpage__viewport" ref={viewRef}>
               {view.width > 0 && (
@@ -226,13 +238,6 @@ export function LayoutPage({ workspace }: { workspace: Workspace }) {
                 />
               )}
             </div>
-            <p className="lpage__status" role="status">
-              {empty
-                ? `빈 작업장  ·  작업장 크기 ${widthM} × ${heightM} m  ·  격자 간격 ${gridM} m`
-                : selected
-                  ? `${selected.label} 선택됨  ·  R 회전  ·  Delete 삭제`
-                  : '배치 편집 중  ·  드래그 이동  ·  R 회전  ·  Delete 삭제'}
-            </p>
           </div>
         </div>
       </div>
@@ -245,5 +250,44 @@ export function LayoutPage({ workspace }: { workspace: Workspace }) {
         />
       )}
     </div>
+  )
+}
+
+function PlanSizeInput({ label, value, onCommit }: { label: string; value: number; onCommit: (value: number) => void }) {
+  const [draft, setDraft] = useState(value.toFixed(1))
+  const cancelled = useRef(false)
+
+  const commit = () => {
+    if (cancelled.current) {
+      cancelled.current = false
+      return
+    }
+    const next = Number(draft)
+    if (Number.isFinite(next)) onCommit(next)
+    else setDraft(value.toFixed(1))
+  }
+
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') event.currentTarget.blur()
+    if (event.key === 'Escape') {
+      cancelled.current = true
+      setDraft(value.toFixed(1))
+      event.currentTarget.blur()
+    }
+  }
+
+  return (
+    <input
+      className="lpage__dims-input"
+      type="number"
+      min="1"
+      max="500"
+      step="0.1"
+      value={draft}
+      aria-label={label}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={handleKeyDown}
+    />
   )
 }

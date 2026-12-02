@@ -3,7 +3,6 @@ import baselineScene from '../../assets/figma/scenes/baseline.png'
 import { GlobalNav } from '../../components/GlobalNav'
 import { StageNav } from '../../components/StageNav'
 import { PageHeader } from '../../components/PageHeader'
-import { ExampleBadge } from '../../components/Modal'
 import { SceneAnchor, SceneViewport } from '../../components/SceneViewport'
 import { RiskMarker } from '../../components/RiskMarker'
 import { RISK_LABEL } from '../../data/labels'
@@ -27,12 +26,7 @@ export function ResultPage({ workspace, result }: { workspace: Workspace; result
       <StageNav workspace={workspace} stage="results" />
       <PageHeader
         title="결과 분석"
-        subtitle={
-          <>
-            {`${workspace.name}  |  기준안 · ${minutes}분`}
-            {result.isExample && <ExampleBadge />}
-          </>
-        }
+        subtitle={`${workspace.name}  |  기준안 · ${minutes}분`}
       >
         <button className="an__link-btn" onClick={() => navigate(paths.optimal(workspace.id))}>
           최적 운영안 보기
