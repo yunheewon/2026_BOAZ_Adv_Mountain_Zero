@@ -1,0 +1,115 @@
+"""합성 도면 생성기·YOLO 데이터셋 변환 테스트.
+
+실행 (저장소 루트에서):  python -m pytest ml/floorplan/tests -q
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+from shapely.geometry import Polygon
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "synth"))
+sys.path.insert(0, str(ROOT / "datasets"))
+
+import build_yolo  # noqa: E402
+import generate  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def dataset(tmp_path_factory):
+    src = tmp_path_factory.mktemp("synth")
+    out = tmp_path_factory.mktemp("yolo")
+    n = generate.generate(src, layouts=30, styles=2)
+    stats = build_yolo.build(src, out)
+    return src, out, n, stats
+
+
+def test_layout_and_style_are_reproducible():
+    a, b = generate.make_layout(7), generate.make_layout(7)
+    assert a == b
+    assert generate.make_style(7001) == generate.make_style(7001)
+    assert generate.make_layout(7) != generate.make_layout(8)
+
+
+def test_objects_stay_inside_building_and_do_not_overlap():
+    for seed in range(40):
+        lay = generate.make_layout(seed)
+        inner = Polygon(lay["outer"]).buffer(-lay["t"] + 1e-6, join_style="mitre")
+        polys = [generate.obj_poly(o) for o in lay["objects"]]
+        assert all(inner.contains(p) for p in polys), f"seed {seed}: 건물 밖으로 나간 물체"
+        for i, p in enumerate(polys):
+            for q in polys[i + 1:]:
+                assert p.intersection(q).area < 1e-6, f"seed {seed}: 물체끼리 겹침"
+        assert len({o["id"] for o in lay["objects"]}) == len(lay["objects"])
+
+
+def test_same_layout_gets_different_styles(dataset):
+    src, _, n, _ = dataset
+    assert n == 60
+    a = json.loads((src / "gt" / "L00003_S03000.gt.json").read_text(encoding="utf-8"))
+    b = json.loads((src / "gt" / "L00003_S03001.gt.json").read_text(encoding="utf-8"))
+    assert a["objects"] == b["objects"]
+    assert a["meta"]["style"] != b["meta"]["style"]
+
+
+def test_ground_truth_lands_inside_image(dataset):
+    src, _, _, _ = dataset
+    for gt_path in sorted((src / "gt").glob("*.gt.json")):
+        gt = json.loads(gt_path.read_text(encoding="utf-8"))
+        w, h = gt["meta"]["image_size"]
+        img = build_yolo.imread(src / "images" / gt["meta"]["source_file"])
+        assert img.shape[:2] == (h, w)
+        for _, poly in build_yolo.object_polygons_px(gt):
+            x0, y0, x1, y1 = poly.bounds
+            assert x0 >= 0 and y0 >= 0 and x1 <= w and y1 <= h
+
+
+def test_yolo_labels_are_valid(dataset):
+    _, out, _, stats = dataset
+    total = 0
+    for split in ("train", "val", "test"):
+        images = {p.stem for p in (out / "images" / split).glob("*.jpg")}
+        labels = {p.stem for p in (out / "labels" / split).glob("*.txt")}
+        assert images == labels
+        for p in (out / "labels" / split).glob("*.txt"):
+            for line in p.read_text(encoding="utf-8").splitlines():
+                vals = line.split()
+                assert len(vals) == 9 and int(vals[0]) in (0, 1, 2)
+                pts = np.array(vals[1:], dtype=float)
+                assert pts.min() >= 0 and pts.max() <= 1
+                total += 1
+    assert total == sum(stats[s][c] for s in stats for c in build_yolo.CLASSES)
+    assert total > 300
+    assert "names:" in (out / "data.yaml").read_text(encoding="utf-8")
+
+
+def test_splits_do_not_share_layouts(dataset):
+    _, out, _, _ = dataset
+    plans = json.loads((out / "splits.json").read_text(encoding="utf-8"))["plans"]
+    ids = {s: {name.split("_")[0] for name in names} for s, names in plans.items()}
+    assert not (ids["train"] & ids["val"]) and not (ids["train"] & ids["test"]) and not (ids["val"] & ids["test"])
+    assert len(ids["train"]) > len(ids["val"])
+
+
+def test_tile_label_clips_object_at_border():
+    rack = Polygon([(900, 100), (1300, 100), (1300, 150), (900, 150)])     # 타일 오른쪽으로 삐져나감
+    rows = build_yolo.tile_labels([(0, rack)], 0, 0)
+    assert len(rows) == 1
+    xs = rows[0][1][:, 0]
+    assert xs.min() == pytest.approx(900) and xs.max() == pytest.approx(1024)
+    mostly_out = Polygon([(1000, 100), (1300, 100), (1300, 150), (1000, 150)])   # 8%만 보임
+    assert build_yolo.tile_labels([(0, mostly_out)], 0, 0) == []
+
+
+def test_high_resolution_plans_are_scaled_to_training_resolution(tmp_path):
+    src, out = tmp_path / "s", tmp_path / "y"
+    generate.generate(src, layouts=3, styles=1, px_per_m=40.0)
+    stats = build_yolo.build(src, out)
+    gt = json.loads(next((src / "gt").glob("*.gt.json")).read_text(encoding="utf-8"))
+    assert gt["meta"]["scale"]["px_per_m"] > 33
+    assert sum(v["tiles"] for v in stats.values()) >= 3
