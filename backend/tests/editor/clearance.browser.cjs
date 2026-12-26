@@ -1,0 +1,22 @@
+const assert=require("node:assert/strict"),fs=require("node:fs/promises"),path=require("node:path");
+const {chromium}=require(process.env.FORKSIGHT_PLAYWRIGHT||"playwright");
+const base=process.env.FORKSIGHT_EDITOR_URL||"http://127.0.0.1:8010";
+const scene=width=>({schema_version:"0.2",scenario_id:"clearance_demo",simulation:{duration_s:12,dt_s:.1,seed:42},layout:{width_m:20,height_m:20,grid_m:1,objects:[{id:"lower",kind:"wall",bounds_m:[0,0,20,10-width/2]},{id:"upper",kind:"wall",bounds_m:[0,10+width/2,20,20]}],zones:[]},agents:[{id:"F1",kind:"forklift",length_m:3.031,width_m:1.130,speed_mps:2,route_mode:"manual",waypoints_m:[[3,10],[17,10]]}],analysis:{near_distance_m:1,min_event_duration_s:.3}});
+(async()=>{const browser=await chromium.launch({channel:"msedge",headless:true});try{
+ const page=await browser.newPage({viewport:{width:1586,height:1050}}),errors=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.goto(base+"/editor/");
+ const load=async width=>{await page.locator("#file").setInputFiles({name:"corridor.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(scene(width)))});await page.waitForFunction(()=>document.querySelectorAll('#canvas [data-group="agents"]').length===1);};
+ const validate=async()=>{const response=page.waitForResponse(r=>r.url().endsWith("/validate"));await page.locator("#validate").click();const result=await(await response).json();await page.waitForFunction(()=>!document.getElementById("validate").disabled);return result;};
+ await load(1.6);const warning=await validate();assert.equal(warning.valid,true);assert.ok(warning.warnings.some(w=>w.code==="aisle_width"));
+ assert.equal(await page.locator('#warnings [data-code="aisle_width"]').isVisible(),true);assert.equal(await page.locator("#run").isEnabled(),true);assert.equal(await page.locator("#status").evaluate(el=>el.classList.contains("error")),false);
+ await page.locator("#entity-picker").selectOption(JSON.stringify({group:"agents",id:"F1"}));
+ await fs.mkdir(path.resolve("outputs/editor/qa"),{recursive:true});await page.screenshot({path:path.resolve("outputs/editor/qa/clearance-warning.png"),fullPage:true});
+ const response=page.waitForResponse(r=>r.url().endsWith("/run"));await page.locator("#run").click();const result=await(await response).json();assert.equal(result.summary.completed_count,1);
+ const frame=page.frameLocator("#replay");await frame.locator("#layout-warnings").waitFor();assert.match(await frame.locator("#layout-warnings").textContent(),/참고 폭/);
+ await page.waitForFunction(()=>!document.getElementById("run").disabled);await load(1.0);assert.equal((await validate()).valid,false);
+ await load(2.0);assert.ok(!(await validate()).warnings.some(w=>w.code==="aisle_width"));
+ await page.locator("#entity-picker").selectOption(JSON.stringify({group:"agents",id:"F1"}));
+ const overhang=page.getByLabel("추가 전방 돌출 (m)",{exact:true});await overhang.fill("2");await overhang.press("Tab");assert.equal((await validate()).valid,false);
+ await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.deepEqual(errors,[]);
+ console.log("PASS: narrow-corridor warnings remain nonblocking, result/replay preserve warnings, body collision blocks, wider corridor passes, overhang UI affects checks, mobile layout.");
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});
