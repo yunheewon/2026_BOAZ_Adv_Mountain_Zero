@@ -1,6 +1,7 @@
 """도면 → 레이아웃 API.
 
-POST /api/v1/floorplans          도면 업로드 + 축척 → 레이아웃 초안 + 확인용 겹침 그림(base64 PNG)
+POST /api/v1/floorplans          도면 업로드 + 축척 → 웹 배치 요소(plan, elements) + 레이아웃 초안
+                                 + 확인용 겹침 그림(base64 PNG)
 POST /api/v1/layouts/analyze     (편집기에서 고친) 레이아웃 → 통로망·격자·경고 다시 계산
 """
 from __future__ import annotations
@@ -16,6 +17,7 @@ from .analysis import analyze_layout
 from .pipeline import floorplan_to_layout
 from .render import draw_layout
 from .schemas import FloorplanResponse, Layout
+from .web_format import to_web
 
 router = APIRouter(prefix="/api/v1", tags=["floorplan"])
 
@@ -43,6 +45,7 @@ async def create_from_floorplan(
     two_point: str | None = Form(None, description="x1,y1,x2,y2,실제길이m (원본 이미지 픽셀 좌표)"),
     detector: str = Form("rule_based", description="물체 인식기: rule_based / yolo_obb"),
     cell_m: float = Form(0.25, description="점유 격자 칸 크기(m)"),
+    grid_m: float = Form(1.0, description="웹 편집기 격자 간격(m)"),
     with_overlay: bool = Form(True),
 ):
     suffix = Path(file.filename or "").suffix.lower()
@@ -65,7 +68,8 @@ async def create_from_floorplan(
         img = res.image if res.image.ndim == 3 else cv2.cvtColor(res.image, cv2.COLOR_GRAY2BGR)
         ok, buf = cv2.imencode(".png", draw_layout(res.layout, img.copy(), res.px_per_m, res.origin_px))
         overlay = base64.b64encode(buf.tobytes()).decode() if ok else None
-    return FloorplanResponse(layout=res.layout, overlay_png_base64=overlay)
+    return FloorplanResponse(**to_web(res.layout, grid_m), layout=res.layout,
+                             overlay_png_base64=overlay)
 
 
 @router.post("/layouts/analyze")

@@ -70,5 +70,9 @@ class Layout(_Loose):
 
 
 class FloorplanResponse(BaseModel):
+    """plan·elements 는 웹 편집기 형식(frontend/src/types.ts), layout 은 분석용 레이아웃 JSON."""
+
+    plan: dict
+    elements: list[dict]
     layout: dict
     overlay_png_base64: str | None = None

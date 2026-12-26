@@ -73,3 +73,42 @@ python ml/floorplan/evaluate.py                # 정답과 비교한 정확도 �
 
 `detectors/base.py`의 `Detector`를 상속해 `detect(image, object_mask, px_per_m) -> list[Detection]`을 구현하고
 `detectors/__init__.py`의 `_REGISTRY`에 등록하면 `detector="새이름"`으로 바로 비교할 수 있다.
+
+## 웹 편집기·시뮬레이션 형식으로 내보내기
+
+웹 화면(`frontend/src/types.ts`의 `FloorPlan`, `LayoutElement`)과 시뮬레이션 API(`POST /api/v1/simulations`)는
+레이아웃 JSON과 다른 형식을 쓴다. `backend/app/floorplan/web_format.py`의 `to_web()`이 바꿔 준다.
+
+`POST /api/v1/floorplans` 응답에는 두 형식이 함께 들어 있다.
+
+```json
+{
+  "plan": { "fileName": "plan_A.png", "widthM": 40.0, "heightM": 25.0, "gridM": 1.0, "rotation": 0, "scaleAssumed": false },
+  "elements": [
+    { "id": "wall_01", "type": "wall", "label": "외벽 1", "x": 0.0, "y": 0.0, "w": 40.0, "h": 0.35, "rotation": 0.0 },
+    { "id": "rack_01", "type": "shelf", "label": "선반 1", "x": 4.0, "y": 0.35, "w": 14.0, "h": 1.15, "rotation": 0.0, "confidence": 1.0 }
+  ],
+  "layout": { "...": "레이아웃 JSON v0.1 (통로망·격자·자동 검사 포함)" },
+  "overlay_png_base64": "..."
+}
+```
+
+| 레이아웃 JSON | 웹 형식 | 비고 |
+|---|---|---|
+| `rack` | `shelf` | |
+| `pillar` | `column` | |
+| `machine` | `machine` | |
+| `obstacle` | `machine` | 웹에 맞는 종류가 없어 라벨을 "미분류 구조물"로 둔다 |
+| 출입구 `door` / `dock` | `door` | 폭 2.5m 이상은 라벨이 "화물 출입구". 웹의 `dock`(하역 구역)과는 다른 뜻이라 만들지 않는다 |
+| 외곽선 + 벽 두께 | `wall` 여러 개 | 가로·세로 사각형으로 나누고 출입구 자리는 비운다 |
+| 내부 벽 | `wall` | 라벨 "내벽 n" |
+| 중심 `cx, cy` | 왼쪽 위 `x, y` | `x = cx - w/2`, `y = cy - h/2` (회전 전 기준) |
+| `rotation_deg` | `rotation` | 0 이상 360 미만. 시뮬레이션은 고정 요소의 90도 단위 회전만 받는다 |
+
+넘기지 않는 것: 통로망, 격자, 자동 검사 결과 (레이아웃 JSON에만 있다). 차량 통로·보행로·횡단 구역,
+지게차·작업자는 도면에서 알 수 없어 사용자가 편집 화면에서 추가한다.
+
+`plan.scaleAssumed`가 `true`이면 축척을 받지 못해 외벽 두께를 0.3m로 가정한 것이므로, 화면에서
+실제 가로 길이를 다시 받아야 한다.
+
+명령줄에서는 `*.web.json` 파일로도 저장된다.

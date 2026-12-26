@@ -4,7 +4,8 @@
     python -m app.floorplan.cli 도면.pdf --px-per-m 40 --out out
     python -m app.floorplan.cli 도면.jpg --two-point 240,1240,1840,1240,40
 
-out 폴더에 *.layout.json, *.overlay.png(원본 위 겹침), *.render.png(JSON만으로 그린 그림) 저장.
+out 폴더에 *.layout.json, *.web.json(웹 편집기 형식), *.overlay.png(원본 위 겹침),
+*.render.png(JSON만으로 그린 그림) 저장.
 """
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ import cv2
 
 from .pipeline import floorplan_to_layout
 from .render import draw_layout
+from .web_format import to_web
 
 
 def save_outputs(res, out_dir: str | Path) -> Path:
@@ -25,6 +27,8 @@ def save_outputs(res, out_dir: str | Path) -> Path:
     stem = Path(layout["meta"]["source_file"]).name.replace(".", "_")
     path = out_dir / f"{stem}.layout.json"
     path.write_text(json.dumps(layout, ensure_ascii=False, indent=1), encoding="utf-8")
+    (out_dir / f"{stem}.web.json").write_text(
+        json.dumps(to_web(layout), ensure_ascii=False, indent=1), encoding="utf-8")
     img = res.image if res.image.ndim == 3 else cv2.cvtColor(res.image, cv2.COLOR_GRAY2BGR)
     over = draw_layout(layout, img.copy(), res.px_per_m, res.origin_px)
     cv2.imencode(".png", over)[1].tofile(str(out_dir / f"{stem}.overlay.png"))
