@@ -38,6 +38,12 @@ ZONES = {
 }
 
 
+class Point(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+    x: float
+    y: float
+
+
 class Element(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
     id: str = Field(min_length=1, max_length=128)
@@ -50,6 +56,8 @@ class Element(BaseModel):
     rotation: float = 0
     maxSpeedKmh: float | None = Field(None, gt=0, le=25)
     limitKmh: float | None = Field(None, gt=0)
+    # 사용자가 그린 동선. 출발점(요소 중심) 다음에 지날 지점들이며 m 단위다.
+    path: list[Point] | None = Field(None, max_length=200)
 
     @property
     def center(self):
@@ -122,6 +130,25 @@ def adapt(data):
     return scenario, fixtures
 
 
+def drawn_itinerary(start, points, close_m=1.0):
+    """그린 동선을 따라간다. 끝점이 출발점 근처면 같은 방향으로 순환하고, 아니면 왕복한다."""
+    forward = [start]
+    for p in points:
+        if math.dist(p, forward[-1]) > 1e-6:
+            forward.append(p)
+    if len(forward) < 2:
+        raise ValueError("동선에 출발점과 다른 지점을 하나 이상 그려 주세요.")
+    yield forward
+    if math.dist(forward[-1], start) <= close_m:
+        loop = [forward[-1], *forward[1:]]
+        while True:
+            yield loop
+    back = list(reversed(forward))
+    while True:
+        yield back
+        yield forward
+
+
 def itinerary(planner):
     # 첫 위치는 회전이 어려울 수 있다. 이후 회전 가능한 목적지 사이를 왕복한다.
     path, direction = planner.next_leg(planner.origin)
@@ -145,9 +172,19 @@ def simulate(data):
         except ValueError as exc:
             raise ValueError(f"{labels[key]} · {exc}") from exc
 
+    drawn = {}
+    for el in data.elements:
+        if el.type in KINDS and el.path:
+            for p in el.path:
+                if not (0 <= p.x <= data.widthM and 0 <= p.y <= data.heightM):
+                    raise ValueError(f"{labels[el.id]}의 동선이 작업장 경계를 벗어났습니다.")
+            drawn[el.id] = [(round(p.x, 6), round(p.y, 6)) for p in el.path]
     first = {}
     for i, spec in enumerate(scenario.agents):
-        trips[spec.id] = itinerary(AutoRouter(scenario, spec, fixtures, i))
+        if spec.id in drawn:
+            trips[spec.id] = drawn_itinerary(spec.waypoints_m[0], drawn[spec.id])
+        else:
+            trips[spec.id] = itinerary(AutoRouter(scenario, spec, fixtures, i))
         first[spec.id] = dispatch(spec.id)
     model = WarehouseModel(scenario, validated_routes=first)
     model.step_duration_s = scenario.dt_s

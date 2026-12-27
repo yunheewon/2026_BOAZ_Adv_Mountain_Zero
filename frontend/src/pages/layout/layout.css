@@ -648,3 +648,72 @@
 }
 
 .simset__run { min-width: 76px; }
+
+/* ---------- 이동 주체 동선 ---------- */
+.props__row--path { align-items: start; padding: 9px 0 6px; }
+.props__label { padding-top: 2px; color: var(--fs-muted); font-size: 12px; }
+.props__path { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+.props__path-state { width: 100%; font-weight: 600; }
+
+.props__path-btn {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--fs-accent-light);
+  color: var(--fs-accent);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.props__path-btn:hover { background: #dfe9fb; }
+.props__path-btn--clear { background: #f1f4f8; color: #3b4758; }
+.props__path-btn--clear:hover { background: #e6ebf2; }
+
+.lpaths {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.lpaths__line { fill: none; stroke: #8a9bb3; stroke-linecap: round; stroke-linejoin: round; }
+.lpaths__dot { fill: #fff; stroke: #8a9bb3; }
+.lpaths__end { fill: #8a9bb3; }
+.lpaths g.is-on .lpaths__line { stroke: var(--fs-accent); }
+.lpaths g.is-on .lpaths__dot { stroke: var(--fs-accent); }
+.lpaths g.is-on .lpaths__end { fill: var(--fs-accent); }
+.lpaths__preview { fill: none; stroke: var(--fs-accent); stroke-linecap: round; opacity: 0.6; }
+
+.lcanvas.is-drawing,
+.lcanvas.is-drawing * { cursor: crosshair !important; }
+
+.ldraw {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 12px;
+  background: var(--fs-white);
+  box-shadow: 0 1px 3px rgba(20, 40, 80, 0.08), 0 8px 24px rgba(20, 40, 80, 0.12);
+  font-size: 13px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.ldraw b { font-weight: 700; }
+.ldraw span { color: var(--fs-muted); }
+.ldraw__actions { display: flex; gap: 6px; }
+
+/* Space 를 누르고 있으면 끌어서 화면 이동 */
+.lpage__viewport.is-pan-ready,
+.lpage__viewport.is-pan-ready * { cursor: grab !important; }
+.lpage__viewport.is-pan-ready:active,
+.lpage__viewport.is-pan-ready:active * { cursor: grabbing !important; }

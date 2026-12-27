@@ -43,6 +43,8 @@ export interface LayoutElement {
   /** 이동 주체(지게차·AGV·트럭)만 사용 */
   maxSpeedKmh?: number
   route?: string
+  /** 이동 주체만 사용 — 사용자가 그린 동선 (m). 출발점은 요소 중심, 이 점들을 차례로 지난다 */
+  path?: { x: number; y: number }[]
   /** 속도 제한 표지만 사용 */
   limitKmh?: number
   /** 출입문만 사용 */

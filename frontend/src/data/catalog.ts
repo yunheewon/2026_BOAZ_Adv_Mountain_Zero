@@ -107,6 +107,9 @@ export const CATALOG_BY_TYPE: Record<ElementType, CatalogItem> = Object.fromEntr
   CATALOG.flatMap((g) => g.items.map((i) => [i.type, i])),
 ) as Record<ElementType, CatalogItem>
 
+/** 동선을 그릴 수 있는 이동 주체 */
+export const MOVER_TYPES: ReadonlySet<ElementType> = new Set<ElementType>(['forklift', 'worker', 'truck', 'agv'])
+
 export const ROUTE_OPTIONS = ['경로 A', '경로 B', '경로 C', '자동']
 
 /** 출입문·대기 구역의 세부 용도 — 아이콘을 늘리지 않고 속성 창에서 고른다 */
