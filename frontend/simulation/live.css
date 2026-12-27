@@ -1,0 +1,45 @@
+.live.sim { height: clamp(580px, calc(100vh - 199px), 960px); margin-bottom: 20px; }
+.live .sim__stage { display: grid; grid-template-rows: minmax(0, 1fr) 66px; min-height: 0; background: #eef1f5; border-radius: 10px; }
+.live .sim__scene { margin-top: 50px; height: calc(100% - 50px); }
+.live .sim__camera { top: 10px; right: 12px; }
+.live-tools { position: absolute; left: 16px; top: 10px; display: flex; align-items: center; gap: 9px; font-size: 12px; color: var(--fs-muted); }
+.live-tools select, .live-tools button, .live-speed input { padding: 7px 12px; border-radius: 6px; background: white; border: 1px solid var(--fs-border); }
+.live-tools button[aria-pressed=true] { color: #0479bf; border-color: #9dd7fb; }
+.live-map { width: 100%; height: 100%; pointer-events: none; position: absolute; inset: 0; isolation: isolate; overflow: hidden;
+  background-color: #fff; background-image: linear-gradient(#edf2f7 1px,transparent 1px),linear-gradient(90deg,#edf2f7 1px,transparent 1px); }
+.live-route { position:absolute; inset:0; width:100%; height:100%; z-index:5; }
+.live-mover { position:absolute; inset:0; z-index:6; }
+.live-mover .lel__tag, .live-mover .lel__name-text { display:none; }
+.live-name { position:absolute; z-index:8; font-size:10px; font-weight:600; color:#153853; background:#ffffffe8; padding:1px 4px;
+  border-radius:4px; white-space:nowrap; transform:translate(-50%,-110%); box-shadow:0 1px 4px #143e6421; }
+.live-name.active { background:#077ecc; color:white; }
+.live .sim__panel { min-height:0; }
+.live .sim__events { flex:1; min-height:100px; overflow-y:auto; }
+.live .sim__event { grid-template-columns: 56px 53px 66px 1fr; }
+.live-note { color:var(--fs-muted); font-size:12px; line-height:1.55; margin:8px 0 0; }
+.live-test { padding-top:16px; border-top:1px solid var(--fs-border); }
+.live-speed { display:flex; align-items:center; gap:8px; margin:12px 0 4px; }
+.live-speed input { width:70px; }
+.live-speed button { margin-left:auto; }
+.live-test dl { padding:10px 13px; border-radius:7px; background:var(--fs-subtle); }
+.live-test dl div { display:flex; justify-content:space-between; padding:5px 0; font-size:12px; }
+.live-test dd { margin:0; font-weight:600; }
+.live-test [role=alert] { color:#bb4316; }
+
+.live-results .an__map { position: relative; }
+.live-results .an__hotspots button { height: 40px; }
+
+.an__cluster {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  min-width: 28px;
+  height: 28px;
+  border-radius: 18px;
+  border: 2px solid white;
+  background: #c95109;
+  color: white;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 1px 6px #68321644;
+}
+.an__cluster:hover { background: #973a02; }

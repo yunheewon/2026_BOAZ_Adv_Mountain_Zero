@@ -1,0 +1,41 @@
+const assert=require("node:assert/strict");
+const {chromium}=require(process.env.FORKSIGHT_PLAYWRIGHT||"playwright");
+(async()=>{
+ const browser=await chromium.launch({channel:"msedge",headless:true});
+ try{
+  const page=await browser.newPage({viewport:{width:1586,height:1000}}),errors=[],recommendations=[];
+  page.on("pageerror",e=>errors.push(e.message));page.on("request",r=>{if(r.url().endsWith("/recommend-route"))recommendations.push(r.url());});
+  await page.goto((process.env.FORKSIGHT_EDITOR_URL||"http://127.0.0.1:8010")+"/editor/");
+  await page.evaluate(()=>localStorage.removeItem("forksight-layout-v02"));await page.reload();
+  const saved=()=>page.evaluate(()=>JSON.parse(localStorage.getItem("forksight-layout-v02")));
+  const point=(x,y)=>page.locator("#canvas").evaluate((svg,[x,y])=>{const h=Number(document.querySelector('[data-field="world-height"]').value),p=new DOMPoint(x,h-y).matrixTransform(svg.getScreenCTM());return{x:p.x,y:p.y};},[x,y]);
+  const click=async(x,y,twice=false)=>{const p=await point(x,y);await page.mouse[twice?"dblclick":"click"](p.x,p.y);};
+  const set=async(label,value)=>{const i=page.locator("#selection-fields").getByLabel(label,{exact:true});await i.fill(String(value));await i.press("Tab");};
+  await page.locator('[data-kind="worker"]').click();await set("출발 X",4);await set("출발 Y",4);
+  await page.locator("#draw-route").click();assert.equal(await page.locator("#run").isDisabled(),true);assert.equal(await page.locator("#save").isDisabled(),true);await click(8,4);await click(8,8);
+  const validation=page.waitForResponse(r=>r.url().endsWith("/validate"));await click(14,12,true);
+  const result=await(await validation).json();assert.equal(result.valid,true);
+  const expected=[[4,4],[8,4],[8,8],[14,12]];
+  assert.deepEqual((await saved()).agents[0].waypoints_m,expected);
+  assert.deepEqual(result.routes["worker-1"],expected);assert.equal(recommendations.length,0);
+  await page.waitForFunction(()=>!document.getElementById("draw-route").disabled);
+  await page.locator("#zoom-in").click();await page.locator("#draw-route").click();await click(10,10);await page.keyboard.press("Escape");
+  assert.deepEqual((await saved()).agents[0].waypoints_m,expected);
+  await page.locator("#fit-map").click();await page.locator("#recommend-route").click();
+  await page.waitForFunction(()=>!document.getElementById("recommend-route").disabled);
+  assert.equal(recommendations.length,1);assert.ok((await saved()).agents[0].waypoints_m.length>expected.length);
+  await page.locator("#undo").click();assert.deepEqual((await saved()).agents[0].waypoints_m,expected);
+  const runResponse=page.waitForResponse(r=>r.url().endsWith("/run"));await page.locator("#run").click();const run=await(await runResponse).json();assert.equal(run.summary.completed_count,1);
+  await page.frameLocator("#replay").locator("#map").waitFor();
+  const replay=await page.frameLocator("#replay").locator("#simulation-data").textContent();assert.deepEqual(JSON.parse(replay).routes["worker-1"],expected);
+  const frame=page.frameLocator("#replay");
+  await frame.locator("#seek").evaluate(el=>{el.value=el.max;el.dispatchEvent(new Event("input",{bubbles:true}));});
+  const parked=frame.locator('[data-agent-id="worker-1"]');
+  assert.equal(await parked.getAttribute("display"),"inline");
+  assert.match(await frame.locator("#agent-status").textContent(),/도착·목적지 정지/);
+  const arrivalPose=await parked.getAttribute("transform");
+  await frame.locator("#seek").evaluate(el=>{el.value=Number(el.max)-1;el.dispatchEvent(new Event("input",{bubbles:true}));});
+  assert.equal(await parked.getAttribute("transform"),arrivalPose);
+  assert.deepEqual(errors,[]);console.log("PASS: click turns, double-click final point without duplicates, exact manual execution, zoom/Escape cancel, explicit recommendation, undo, replay route.");
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
