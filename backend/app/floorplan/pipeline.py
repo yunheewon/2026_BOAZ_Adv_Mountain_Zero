@@ -16,7 +16,7 @@ import numpy as np
 
 from .analysis import analyze_layout
 from .config import P
-from .detectors import get_detector
+from .detectors import get_detector, resolve_detector_name
 from .postprocess import to_layout
 from .preprocess import standardize
 from .structure import extract_structure
@@ -59,6 +59,7 @@ def floorplan_to_layout(path: str | Path, px_per_m=None, width_m=None, two_point
     pm, method = resolve_scale(img, px_per_m, width_m, two_point)
 
     s = extract_structure(img, pm)
+    detector = resolve_detector_name(detector)
     dets = get_detector(detector, **(detector_kwargs or {})).detect(img, s["object_mask"], pm)
 
     ys, xs = np.where(s["fp"])

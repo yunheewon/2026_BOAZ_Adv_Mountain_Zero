@@ -42,7 +42,7 @@ def main(argv=None):
     ap.add_argument("--px-per-m", type=float)
     ap.add_argument("--width-m", type=float, help="건물 외곽 가로 길이(m)")
     ap.add_argument("--two-point", type=str, help="x1,y1,x2,y2,길이m")
-    ap.add_argument("--detector", default="rule_based", choices=["rule_based", "yolo_obb"])
+    ap.add_argument("--detector", default="rule_based", choices=["auto", "rule_based", "yolo_obb"])
     ap.add_argument("--cell", type=float, default=0.25, help="점유 격자 칸 크기(m)")
     ap.add_argument("--out", default="out")
     a = ap.parse_args(argv)

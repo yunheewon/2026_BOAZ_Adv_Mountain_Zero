@@ -128,7 +128,7 @@ def test_rotated_object_keeps_center_and_angle():
 def test_api_returns_web_elements():
     with open(FIX / "plan_A.png", "rb") as f:
         r = client.post("/api/v1/floorplans", files={"file": ("plan_A.png", f, "image/png")},
-                        data={"width_m": "40", "with_overlay": "false"})
+                        data={"width_m": "40", "with_overlay": "false", "detector": "rule_based"})
     assert r.status_code == 200
     body = r.json()
     assert body["plan"] == {"fileName": "plan_A.png", "widthM": 40.0, "heightM": 25.0,
@@ -140,6 +140,6 @@ def test_api_returns_web_elements():
 def test_api_marks_assumed_scale():
     with open(FIX / "plan_A.png", "rb") as f:
         r = client.post("/api/v1/floorplans", files={"file": ("plan_A.png", f, "image/png")},
-                        data={"with_overlay": "false"})
+                        data={"with_overlay": "false", "detector": "rule_based"})
     assert r.status_code == 200
     assert r.json()["plan"]["scaleAssumed"] is True

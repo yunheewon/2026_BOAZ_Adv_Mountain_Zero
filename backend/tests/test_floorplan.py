@@ -85,7 +85,7 @@ def test_pdf_input(tmp_path):
 def test_api_upload_returns_layout_and_overlay():
     with open(FIX / "plan_A.png", "rb") as f:
         r = client.post("/api/v1/floorplans", files={"file": ("plan_A.png", f, "image/png")},
-                        data={"width_m": "40"})
+                        data={"width_m": "40", "detector": "rule_based"})
     assert r.status_code == 200
     body = r.json()
     assert body["layout"]["meta"]["source_file"] == "plan_A.png"
@@ -102,7 +102,10 @@ def test_api_rejects_bad_input():
     assert r.status_code == 400
 
 
-def test_yolo_without_weights_is_reported():
+def test_yolo_without_weights_is_reported(monkeypatch):
+    from app.floorplan.detectors import yolo_obb
+    monkeypatch.delenv("FORKSIGHT_YOLO_WEIGHTS", raising=False)
+    monkeypatch.setattr(yolo_obb, "DEFAULT_WEIGHTS", FIX / "no_such_weights.pt")
     with open(FIX / "plan_A.png", "rb") as f:
         r = client.post("/api/v1/floorplans", files={"file": ("plan_A.png", f, "image/png")},
                         data={"width_m": "40", "detector": "yolo_obb", "with_overlay": "false"})

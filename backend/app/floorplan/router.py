@@ -22,7 +22,7 @@ from .web_format import to_web
 router = APIRouter(prefix="/api/v1", tags=["floorplan"])
 
 ALLOWED = {".png", ".jpg", ".jpeg", ".pdf", ".bmp", ".tif", ".tiff"}
-DETECTORS = {"rule_based", "yolo_obb"}
+DETECTORS = {"auto", "rule_based", "yolo_obb"}
 
 
 def _parse_two_point(text: str | None):
@@ -43,7 +43,7 @@ async def create_from_floorplan(
     px_per_m: float | None = Form(None, description="도면 1m가 몇 픽셀인지"),
     width_m: float | None = Form(None, description="건물 외곽 가로 길이(m)"),
     two_point: str | None = Form(None, description="x1,y1,x2,y2,실제길이m (원본 이미지 픽셀 좌표)"),
-    detector: str = Form("rule_based", description="물체 인식기: rule_based / yolo_obb"),
+    detector: str = Form("auto", description="물체 인식기: auto(YOLO 가중치가 있으면 yolo_obb) / rule_based / yolo_obb"),
     cell_m: float = Form(0.25, description="점유 격자 칸 크기(m)"),
     grid_m: float = Form(1.0, description="웹 편집기 격자 간격(m)"),
     with_overlay: bool = Form(True),

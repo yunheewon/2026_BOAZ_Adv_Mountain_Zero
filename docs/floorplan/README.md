@@ -112,3 +112,23 @@ python ml/floorplan/evaluate.py                # 정답과 비교한 정확도 �
 실제 가로 길이를 다시 받아야 한다.
 
 명령줄에서는 `*.web.json` 파일로도 저장된다.
+
+## YOLO-OBB 인식기 쓰기
+
+합성 도면으로 학습한 가중치가 있으면 선반·기둥·설비를 YOLO 로 찾는다 (`backend/app/floorplan/detectors/yolo_obb.py`).
+
+준비:
+1. `pip install -r backend/requirements-yolo.txt` (GPU 를 쓰려면 먼저 CUDA 용 torch 설치)
+2. 학습한 가중치를 `ml/floorplan/weights/forksight_obb.pt` 에 둔다 (깃에는 올리지 않는다).
+   다른 위치면 환경변수 `FORKSIGHT_YOLO_WEIGHTS` 로 경로를 지정한다.
+
+사용:
+- API `POST /api/v1/floorplans` 의 `detector` 기본값은 `auto` 다. 가중치와 ultralytics 가 있으면 `yolo_obb`,
+  없으면 `rule_based` 로 동작한다. 어느 쪽을 썼는지는 응답의 `layout.meta.detector` 에 적힌다.
+- 명령줄: `python -m app.floorplan.cli <도면> --width-m 40 --detector yolo_obb`
+
+동작: 도면을 1px = 5cm 로 맞춰 1024px 조각으로 나눠 추론하고(조금 더 줄인 배율로 한 번 더),
+같은 물체를 두 번 찾은 것은 하나로 합치고, 조각 경계에서 잘린 긴 선반은 이어 붙인다.
+
+주의: 건물 외곽·벽·출입구는 여전히 규칙 기반이다. 실제 도면에서 외곽을 잘못 잡으면 YOLO 가 물체를 맞게 찾아도
+좌표 기준점이 어긋난다. 축척(건물 가로 길이)이 크게 틀려도 인식률이 떨어진다.
