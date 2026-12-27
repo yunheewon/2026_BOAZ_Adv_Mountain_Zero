@@ -1,35 +1,35 @@
 /*
  * FORKSIGHT design tokens — Figma "00 / 개발 전달 가이드" 기준
- * 배경 #F8FAFD · 카드 #FFFFFF · 선 #DDE5EF · 주요 버튼 #079CF5 · 제목 14–17px · 본문 11–13px
+ * 홈 화면 시안 기준으로 통일: 배경 #FFFFFF · 카드 #FFFFFF + 옅은 그림자 · 선 #D6DEE9 · 주요 색 #1F5ED8
  */
 :root {
-  --fs-background: #f8fafd;
+  --fs-background: #ffffff;
   --fs-white: #ffffff;
-  --fs-border: #dde5ef;
-  --fs-subtle: #f2f5f9;
+  --fs-border: #d6dee9;
+  --fs-subtle: #f4f6fa;
   --fs-text: #182332;
   --fs-muted: #67778b;
-  --fs-accent: #079cf5;
-  --fs-accent-light: #eaf5ff;
+  --fs-accent: #1f5ed8;
+  --fs-accent-light: #edf3fd;
   --fs-warning: #e79835;
   --fs-risk: #ed913a;
 
-  --fs-nav-selected-bg: #ddf2fd;
-  --fs-nav-selected-text: #078fd4;
-  --fs-stage-selected-text: #058ed5;
-  --fs-stage-bg: #f8fbff;
-  --fs-stage-border: #e1eaf5;
-  --fs-outline-border: #c7d6f2;
-  --fs-hero-bg: #f2f8ff;
+  --fs-nav-selected-bg: #edf3fd;
+  --fs-nav-selected-text: #1f5ed8;
+  --fs-stage-selected-text: #1f5ed8;
+  --fs-stage-bg: #ffffff;
+  --fs-stage-border: #e3e8ef;
+  --fs-outline-border: #d0d9e6;
+  --fs-hero-bg: #ffffff;
 
   --fs-shadow-button: 0 3px 3.5px rgba(33, 82, 173, 0.1);
   --fs-shadow-topbar: 0 2px 7px rgba(56, 89, 153, 0.06);
-  --fs-shadow-card: 0 3px 7px rgba(36, 89, 140, 0.09);
+  --fs-shadow-card: 0 1px 2px rgba(20, 40, 80, 0.05), 0 6px 18px rgba(20, 40, 80, 0.06);
 
-  --fs-font: 'Pretendard Variable', Pretendard, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --fs-font: 'SUIT Variable', SUIT, system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   font-family: var(--fs-font);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   line-height: normal;
   color: var(--fs-text);

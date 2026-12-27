@@ -1,34 +1,50 @@
-/* Figma "04b / 배치 · 컴팩트 좌측 요소 목록" 기준 */
+/* 배치 화면: 화면 전체는 고정, 좌측 요소 목록과 도면 영역만 각자 스크롤 */
 .lpage {
-  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
   background: var(--fs-background);
 }
 
 .lpage__body {
+  flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: 218px 1fr;
-  align-items: start;
+  grid-template-columns: 292px 1fr;
+  align-items: stretch;
 }
 
-/* ---------- Palette ---------- */
+/* ---------- Palette (2열 가로형) ---------- */
 .palette {
-  position: sticky;
-  top: 76px;
-  width: 206px;
-  max-height: calc(100vh - 92px);
-  margin: 12px 0 0 12px;
-  padding: 13px 10px 16px 8px;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  width: 280px;
+  margin: 12px 0 12px 12px;
+  padding: 13px 0 6px 8px;
+  overflow: hidden;
   background: var(--fs-white);
   border: 1px solid var(--fs-border);
-  border-radius: 14px;
+  border-radius: 12px;
+  box-shadow: var(--fs-shadow-card);
 }
 
 .palette__title {
-  margin: 0 0 13px 3px;
+  flex-shrink: 0;
+  margin: 0 0 12px 3px;
   color: #17233e;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
+}
+
+/* 카테고리와 항목 전체를 감싸는 단 하나의 스크롤 영역 */
+.palette__list {
+  flex: 1;
+  min-height: 0;
+  padding-right: 10px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .palette__sep {
@@ -42,14 +58,14 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: 188px;
+  width: 100%;
   height: 30px;
   padding: 0 8px 0 7px;
   border: 0;
   border-radius: 7px;
   background: #eef3fc;
   color: #17233e;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
 }
 
@@ -58,40 +74,42 @@
 
 .palette__items {
   display: grid;
-  grid-template-columns: repeat(4, 46.5px);
-  row-gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
   margin: 0;
-  padding: 17px 0 24px 2px;
+  padding: 10px 0 14px;
   list-style: none;
 }
 
+.palette__items li { min-width: 0; }
+
 .palette__item {
-  display: grid;
-  justify-items: center;
+  display: flex;
+  align-items: center;
   gap: 5px;
-  width: 46.5px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: none;
+  width: 100%;
+  height: 38px;
+  padding: 0 6px;
+  border: 1px solid #e6edf7;
+  border-radius: 8px;
+  background: var(--fs-white);
   cursor: grab;
+  transition: background-color 0.12s, border-color 0.12s;
 }
 
-.palette__item:hover .palette__icon { background: var(--fs-accent-light); }
+.palette__item:hover { background: var(--fs-accent-light); border-color: #c9d8f2; }
 .palette__item:active { cursor: grabbing; }
 
 .palette__icon {
   position: relative;
   display: grid;
+  flex-shrink: 0;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  margin: -3px 0;
-  border-radius: 6px;
-  transition: background-color 0.12s;
+  width: 22px;
+  height: 22px;
 }
 
-.palette__icon img { max-width: none; }
+.palette__icon img { max-width: 18px; max-height: 18px; }
 
 .palette__limit {
   position: absolute;
@@ -104,18 +122,24 @@
 }
 
 .palette__label {
+  min-width: 0;
+  overflow: hidden;
   color: #1f2c44;
-  font-size: 9.3px;
+  font-size: 12px;
+  line-height: 1;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 /* ---------- Main column ---------- */
-.lpage__main { min-width: 0; }
+.lpage__main { display: flex; min-width: 0; min-height: 0; }
 
 .lpage__work {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  height: max(776px, calc(100vh - 124px));
+  min-width: 0;
+  min-height: 0;
   padding: 12px 27px 16px 14px;
 }
 
@@ -138,7 +162,7 @@
   border-radius: 6px;
   background: none;
   color: var(--fs-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .ltoolbar__grid:hover { color: var(--fs-text); }
@@ -180,7 +204,7 @@
   min-height: 34px;
   margin: 12px 0 10px 6px;
   font-family: var(--fs-font);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .lpage__dims-label {
@@ -202,7 +226,7 @@
 .lpage__dims-input:focus {
   outline: none;
   border-color: var(--fs-accent);
-  box-shadow: 0 0 0 2px rgba(7, 156, 245, 0.1);
+  box-shadow: 0 0 0 2px rgba(31, 94, 216, 0.1);
 }
 
 .lpage__dims-unit,
@@ -221,9 +245,10 @@
   min-width: 0;
   overflow: auto;
   /* 작업장 바깥 영역은 살짝 어둡게, 작업장 경계는 선으로 */
-  background: #fbfcfe;
+  background: #f7f9fc;
   border: 1px solid var(--fs-border);
-  border-radius: 2px;
+  border-radius: 12px;
+  box-shadow: var(--fs-shadow-card);
 }
 
 /* ---------- Canvas ---------- */
@@ -253,14 +278,14 @@
 }
 
 .lcanvas__empty-title {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
 }
 
 .lcanvas__empty-sub {
   margin-top: 13px;
   color: var(--fs-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 /* ---------- Elements ---------- */
@@ -324,7 +349,27 @@
 
 .lel--wall { background: #5b6b80; border-radius: 1px; }
 .lel--column { background: #8a98aa; border-radius: 2px; }
-.lel--safetyBar { background: repeating-linear-gradient(90deg, #f5c518 0 8px, #2b3440 8px 12px); border-radius: 2px; }
+.lel--fence { background: repeating-linear-gradient(90deg, #f5c518 0 8px, #2b3440 8px 12px); border-radius: 2px; }
+.lel--door-vehicle { border-color: #e08a2e; }
+.lel--stopLine { background: #d9352b; border-radius: 1px; }
+.lel--oneWay {
+  display: grid;
+  place-items: center;
+  border-radius: 3px;
+  background: rgba(232, 237, 243, 0.9);
+}
+.lel__arrow { width: 80%; height: 70%; }
+.lel--restricted {
+  border: 1.5px dashed #d9352b;
+  border-radius: 4px;
+  background: repeating-linear-gradient(45deg, rgba(217, 53, 43, 0.1) 0 6px, transparent 6px 12px);
+}
+.lel__zone-label--restricted { color: #b42c24; }
+.lel--mirror {
+  border: 2px solid #e08a2e;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ffffff, #cdd7e3);
+}
 .lel--speedBump { background: repeating-linear-gradient(45deg, #f5c518 0 5px, #2b3440 5px 10px); border-radius: 3px; }
 
 .lel--speedLimit {
@@ -373,7 +418,7 @@
   gap: 6px;
   overflow: hidden;
   color: var(--fs-muted);
-  font-size: 12px;
+  font-size: 13px;
   white-space: nowrap;
   pointer-events: none;
 }
@@ -397,7 +442,7 @@
   max-width: calc(100% - 12px);
   overflow: hidden;
   color: #6f8299;
-  font-size: 10px;
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
   pointer-events: none;
@@ -408,7 +453,7 @@
   left: 50%;
   top: 50%;
   translate: -50% -50%;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   white-space: nowrap;
   pointer-events: none;
@@ -488,7 +533,7 @@
   padding: 2px 4px;
   border: 1px solid transparent;
   border-radius: 5px;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 500;
 }
 
@@ -498,7 +543,7 @@
 .props__kind {
   margin-bottom: 6px;
   color: var(--fs-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .props__row {
@@ -510,14 +555,14 @@
 
 .props__row label {
   color: var(--fs-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .props__value {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 /* 모든 수치는 항상 테두리가 보이는 입력 칸 안에 표시한다. */
@@ -531,12 +576,12 @@
   border: 1px solid #cfd9e7;
   border-radius: 6px;
   background: var(--fs-white);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .props__value .props__input + .props__input { margin-left: 0; }
 .props__input:hover { border-color: #aebed2; }
-.props__input:focus { outline: none; border-color: var(--fs-accent); box-shadow: 0 0 0 2px rgba(7, 156, 245, 0.1); }
+.props__input:focus { outline: none; border-color: var(--fs-accent); box-shadow: 0 0 0 2px rgba(31, 94, 216, 0.1); }
 .props__select { width: 96px; text-align: left; }
 
 .props__input::-webkit-outer-spin-button,
@@ -571,7 +616,7 @@
   align-items: center;
   gap: 8px;
   margin: 18px 0 20px;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .simset__field span:first-child {
@@ -585,13 +630,13 @@
   padding: 0 10px;
   border: 1px solid var(--fs-border);
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .simset__field input:focus {
   outline: none;
   border-color: var(--fs-accent);
-  box-shadow: 0 0 0 3px rgba(7, 156, 245, 0.12);
+  box-shadow: 0 0 0 3px rgba(31, 94, 216, 0.12);
 }
 
 .simset__field input[aria-invalid='true'] { border-color: #d9352b; }
@@ -599,7 +644,7 @@
 .simset__error {
   margin: -8px 0 16px;
   color: #c4472b;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .simset__run { min-width: 76px; }

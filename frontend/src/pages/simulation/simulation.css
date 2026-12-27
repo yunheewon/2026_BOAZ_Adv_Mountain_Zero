@@ -1,15 +1,55 @@
-/* Figma "06 / 기준안 시뮬레이션 · 위험 이벤트" */
+/* 시뮬레이션 — 상단 실행 요약 + 영상(16:9) + 이벤트 중심 우측 패널 */
 .sim {
+  --sim-shadow: 0 1px 3px rgba(20, 40, 80, 0.06), 0 8px 24px rgba(20, 40, 80, 0.08);
+  --sim-shadow-sm: 0 1px 2px rgba(20, 40, 80, 0.06), 0 4px 12px rgba(20, 40, 80, 0.07);
   display: grid;
-  grid-template-columns: 1fr 365px;
-  gap: 12px;
-  height: 650px;
-  margin: 0 24px;
+  grid-template-columns: minmax(0, 1fr) 430px;
+  gap: 18px;
+  align-items: stretch;
+  margin: 0 24px 24px;
 }
+
+.sim__left {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* ---------- 실행 요약 ---------- */
+.sim__kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.sim__kpi {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 56px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--fs-white);
+  box-shadow: var(--sim-shadow);
+}
+
+.sim__kpi dt { color: var(--fs-muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
+
+.sim__kpi dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sim__kpi small { margin-left: 2px; color: #3b4758; font-size: 13px; font-weight: 600; }
 
 .sim__stage {
   position: relative;
   min-width: 0;
+  aspect-ratio: 1672 / 941;
 }
 
 .sim__scene {
@@ -33,7 +73,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   text-align: left;
 }
@@ -56,10 +96,10 @@
   border: 0;
   border-bottom: 1px solid var(--fs-border);
   background: none;
-  font-size: 15px;
+  font-size: 16px;
 }
 
-.sim__camera button:last-child { border-bottom: 0; font-size: 13px; }
+.sim__camera button:last-child { border-bottom: 0; font-size: 14px; }
 .sim__camera button:hover { background: var(--fs-accent-light); }
 
 .sim__playback {
@@ -84,13 +124,13 @@
   width: 42px;
   height: 33px;
   padding: 0;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .playback__time {
   width: 124px;
   margin-left: 14px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
@@ -170,7 +210,7 @@
   border: 0;
   border-radius: 5px;
   background: none;
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .playback__restart:hover,
@@ -192,13 +232,13 @@
   padding: 0;
   border: 0;
   background: none;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .playback--compact .playback__time {
   width: auto;
   margin: 0 56px 0 8px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
 }
 
@@ -209,112 +249,184 @@
 .sim__panel {
   display: flex;
   flex-direction: column;
-  padding: 14px 16px;
-  overflow: auto;
+  /* 높이는 왼쪽(요약 + 영상)에 맞추고, 넘치는 이벤트는 목록 안에서 스크롤 */
+  height: 0;
+  min-height: 100%;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--fs-white);
+  box-shadow: var(--sim-shadow);
 }
 
-.sim__filters {
+.sim__panel-head {
   display: flex;
-  gap: 4px;
-  margin: 18px 0 13px -5px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 18px 0;
 }
 
-.sim__filters button {
-  padding: 2px 5px;
+.sim__panel-title { font-size: 16px; font-weight: 700; }
+
+.sim__stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--fs-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sim__stepper span { min-width: 44px; text-align: center; }
+
+.sim__stepper button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0 0 2px;
   border: 0;
-  border-radius: 4px;
+  border-radius: 7px;
+  background: var(--fs-white);
+  box-shadow: var(--sim-shadow-sm);
+  color: var(--fs-text);
+  font-size: 16px;
+}
+
+.sim__stepper button:hover:not(:disabled) { background: var(--fs-accent-light); }
+.sim__stepper button:disabled { opacity: 0.4; cursor: default; }
+
+.sim__tabs {
+  display: flex;
+  gap: 16px;
+  margin: 12px 18px 0;
+  border-bottom: 1px solid #e8edf3;
+}
+
+.sim__tabs button {
+  padding: 0 0 10px;
+  border: 0;
   background: none;
   color: var(--fs-muted);
-  font-size: 11px;
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.sim__filters button:hover { background: var(--fs-subtle); }
-.sim__filters button.is-active { color: var(--fs-accent); font-weight: 500; }
+.sim__tabs button:hover { color: var(--fs-text); }
+.sim__tabs button.is-active { color: var(--fs-text); box-shadow: inset 0 -2px 0 var(--fs-text); }
 
 .sim__events {
+  flex: 1;
+  min-height: 0;
   margin: 0;
-  padding: 0;
+  padding: 6px 10px;
+  overflow-y: auto;
   list-style: none;
-  border-top: 1px solid var(--fs-border);
 }
 
-.sim__event {
+.sim__event { border-radius: 10px; }
+.sim__event.is-past { opacity: 0.5; }
+.sim__event.is-open { margin: 2px 0; padding-bottom: 12px; background: var(--fs-accent-light); }
+
+.sim__event-row {
   display: grid;
-  grid-template-columns: 66px 62px 66px 1fr;
+  grid-template-columns: 44px 52px minmax(0, 1fr) auto;
   align-items: center;
+  gap: 8px;
   width: 100%;
-  height: 46px;
-  padding: 0 1px;
+  height: 42px;
+  padding: 0 10px;
   border: 0;
-  border-bottom: 1px solid var(--fs-border);
+  border-radius: 10px;
   background: none;
-  font-size: 11px;
+  font-size: 14px;
   text-align: left;
 }
 
-.sim__event:hover { background: #f7fbff; }
+.sim__event:not(.is-open) .sim__event-row:hover { background: #f6f8fb; }
 
-.sim__event-id {
-  color: var(--fs-muted);
-  font-weight: 500;
-}
+.sim__event-id { color: var(--fs-muted); font-size: 13px; font-weight: 600; }
+.sim__event.is-open .sim__event-id { color: var(--fs-accent); }
+.sim__event-time { color: #3b4758; font-variant-numeric: tabular-nums; }
+.sim__event-loc { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.sim__event-type { color: var(--fs-muted); font-size: 13px; font-weight: 600; }
+.sim__event-type.is-severe { color: #b4431c; }
 
-.sim__event.is-selected .sim__event-id { color: var(--fs-accent); }
-.sim__event.is-selected { background: #f4faff; }
+.sim__event-actors { margin: 0 14px; color: #3b4758; font-size: 13px; }
 
-.sim__none {
-  padding: 18px 0;
-  color: var(--fs-muted);
-  font-size: 11px;
-}
-
-.sim__actions-title { margin-top: 37px; }
-
-.sim__actions {
-  margin: 18px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.sim__action {
-  display: grid;
-  grid-template-columns: 1fr 66px;
-  grid-template-rows: auto auto;
-  column-gap: 8px;
-  row-gap: 15px;
+.sim__event-action,
+.sim__common-item {
+  display: flex;
   align-items: center;
-  padding: 0 1px 25px;
-  margin-bottom: 18px;
-  border-bottom: 1px solid var(--fs-border);
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--fs-white);
+  box-shadow: var(--sim-shadow-sm);
 }
 
-.sim__action-title { font-size: 11px; }
+.sim__event-action { margin: 10px 12px 0 14px; }
+.sim__event-action > div,
+.sim__common-item > div { flex: 1; min-width: 0; }
+.sim__event-action .fs-btn { flex: none; }
 
-.sim__action-tag {
-  grid-row: 2;
-  color: var(--fs-muted);
-  font-size: 10px;
-}
+.sim__action-title { font-size: 14px; font-weight: 700; }
+.sim__common-item .sim__action-title { font-size: 13.5px; font-weight: 600; }
+.sim__action-effect { margin-top: 3px; color: var(--fs-muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+
+.sim__none { padding: 16px 10px; color: var(--fs-muted); font-size: 13px; }
+
+.sim__common { padding: 10px 14px 6px; background: #f7f9fc; }
+.sim__common-title { margin: 4px 4px 10px; font-size: 14px; font-weight: 700; }
+.sim__common-list { display: grid; gap: 8px; margin: 0 0 4px; padding: 0; list-style: none; }
 
 .sim__try {
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  width: 66px;
-  margin-top: 16px;
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--fs-accent-light);
+  color: var(--fs-accent);
+  font-size: 12.5px;
+  font-weight: 700;
 }
 
-.sim__changes { margin: 14px 0 0; }
+.sim__try:hover,
+.sim__common-item.is-on .sim__try { background: var(--fs-accent); color: var(--fs-white); }
+
+.sim__changes { margin: 0 4px 6px; }
 
 .sim__changes div {
   display: grid;
-  grid-template-columns: 76px 1fr;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--fs-border);
-  font-size: 11px;
+  grid-template-columns: 96px 1fr;
+  padding: 8px 0;
+  border-bottom: 1px solid #e8edf3;
+  font-size: 13px;
 }
 
+.sim__changes div:last-child { border-bottom: 0; }
 .sim__changes dt { color: var(--fs-muted); }
-.sim__changes dd { margin: 0; }
+.sim__changes dd { margin: 0; font-weight: 600; }
+
+.sim__panel-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 18px 14px;
+  background: #f7f9fc;
+}
+
+.sim__next {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fs-accent);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.sim__next:hover svg { transform: translateX(3px); }
+.sim__next svg { transition: transform 0.15s; }
 
 /* ---------- Trial floating window (Figma 07 / 07a) ---------- */
 .trial {
@@ -341,7 +453,7 @@
   touch-action: none;
 }
 
-.trial__title { font-size: 14px; font-weight: 600; }
+.trial__title { font-size: 15px; font-weight: 600; }
 
 .trial__close {
   display: grid;
@@ -365,7 +477,7 @@
   gap: 10px;
   margin-top: 14px;
   color: var(--fs-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .trial__sep {
@@ -409,7 +521,7 @@
 
 .trial__desc {
   color: var(--fs-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .trial__edit { width: 114px; height: 31px; }
@@ -420,7 +532,7 @@
   align-items: center;
   gap: 12px;
   margin-top: 12px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .trial__slider span { color: var(--fs-muted); }
@@ -435,7 +547,7 @@
 
 .trial__metrics dt {
   color: var(--fs-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .trial__metrics dd {
@@ -447,7 +559,7 @@
 .trial__hint {
   min-height: 44px;
   color: var(--fs-muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .trial__actions {

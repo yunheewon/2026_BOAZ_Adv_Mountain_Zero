@@ -1,146 +1,236 @@
-import { useState } from 'react'
-import baselineScene from '../../assets/figma/scenes/baseline.png'
+import { useMemo, useState } from 'react'
 import { GlobalNav } from '../../components/GlobalNav'
 import { StageNav } from '../../components/StageNav'
 import { PageHeader } from '../../components/PageHeader'
-import { SceneAnchor, SceneViewport } from '../../components/SceneViewport'
-import { RiskMarker } from '../../components/RiskMarker'
+import { Button } from '../../components/Button'
 import { RISK_LABEL } from '../../data/labels'
 import { fmtClock } from '../../hooks/usePlayback'
 import { navigate, paths } from '../../router'
-import type { RiskType, SimulationResult, Workspace } from '../../types'
+import type { RecommendedAction, RiskType, SimulationResult, Workspace } from '../../types'
+import { RiskMap, type RiskSpot } from './RiskMap'
 import './analysis.css'
 
-/** Figma "07c / 결과 분석 · 기준안" */
+const sign = (n: number, digits = 0) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(digits)}`
+
+/** 권장 조치의 시험 예시 결과 → 위험·작업 시간·처리량 변화 */
+function delta(a: RecommendedAction) {
+  const { riskEvents, avgTaskSec, throughput } = a.example
+  return {
+    risk: riskEvents[1] - riskEvents[0],
+    time: avgTaskSec[1] - avgTaskSec[0],
+    throughput: throughput[1] - throughput[0],
+  }
+}
+
+/** 시안 "결과 분석" — 요약 · 위험 지도(배치도) · 집중 구역 · 시간대 · 관련 주체 · 개선 우선순위 */
 export function ResultPage({ workspace, result }: { workspace: Workspace; result: SimulationResult }) {
-  const [focus, setFocus] = useState<string | null>(null)
   const minutes = Math.round(result.durationSec / 60)
   const types = Object.keys(result.riskByType) as RiskType[]
-  const maxType = Math.max(1, ...types.map((t) => result.riskByType[t]))
+  const total = result.metrics.riskEvents
   const maxBin = Math.max(1, ...result.timeBins)
   const binSec = result.durationSec / result.timeBins.length
+  const peakBin = result.timeBins.indexOf(maxBin)
+
+  const hotspots = useMemo(() => [...result.hotspots].sort((a, b) => b.count - a.count), [result.hotspots])
+  const [selected, setSelected] = useState<string | null>(hotspots[0]?.label ?? null)
+  const maxHot = Math.max(1, ...hotspots.map((h) => h.count))
+  const eventOf = (eventId?: string) => result.events.find((e) => e.id === eventId)
+
+  // 지도에 찍을 지점: 배치도 좌표가 있는 집중 구역만
+  const spots: RiskSpot[] = hotspots.flatMap((h) => {
+    const pos = eventOf(h.eventId)?.posM
+    return pos ? [{ key: h.label, label: h.label, count: h.count, x: pos.x, y: pos.y }] : []
+  })
+
+  // 관련 주체: 이벤트마다 함께 기록된 이동 주체 집계
+  const actors = useMemo(() => {
+    const counts = new Map<string, number>()
+    result.events.forEach((e) => e.actors?.forEach((a) => counts.set(a, (counts.get(a) ?? 0) + 1)))
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
+  }, [result.events])
+  const maxActor = Math.max(1, ...actors.map(([, n]) => n))
+
+  const actions = useMemo(
+    () => result.actions.map((a) => ({ a, d: delta(a) })).sort((x, y) => x.d.risk - y.d.risk),
+    [result.actions],
+  )
+
+  const top = hotspots[0]
+  const selectedEvents = result.events.filter((e) => e.location === selected)
+  const selectedActors = [...new Set(selectedEvents.flatMap((e) => e.actors ?? []))]
 
   return (
     <div className="page">
       <GlobalNav />
       <StageNav workspace={workspace} stage="results" />
-      <PageHeader
-        title="결과 분석"
-        subtitle={`${workspace.name}  |  기준안 · ${minutes}분`}
-      >
-        <button className="an__link-btn" onClick={() => navigate(paths.optimal(workspace.id))}>
+      <PageHeader title="결과 분석" subtitle={`기준안 · ${minutes}분 실행`}>
+        <Button variant="primary" onClick={() => navigate(paths.optimal(workspace.id))}>
           최적 운영안 보기
-        </button>
+        </Button>
       </PageHeader>
 
       <div className="an">
-        <section className="an__map fs-card">
-          <h2 className="an__title">위험 발생 위치</h2>
-          <SceneViewport className="an__scene" src={baselineScene} imageWidth={1672} imageHeight={941} alt="기준안 위험 발생 위치">
-            {result.events.map((ev) => (
-              <SceneAnchor key={ev.id} x={ev.pos.x} y={ev.pos.y}>
-                <RiskMarker
-                  id={ev.id}
-                  size="sm"
-                  active={focus === ev.id}
-                  onClick={() => setFocus((f) => (f === ev.id ? null : ev.id))}
-                />
-              </SceneAnchor>
-            ))}
-          </SceneViewport>
-          {focus && (
-            <p className="an__focus">
-              {(() => {
-                const ev = result.events.find((e) => e.id === focus)!
-                return `${ev.id} · ${fmtClock(ev.timeSec)} · ${RISK_LABEL[ev.type]} · ${ev.location}`
-              })()}
-              <button onClick={() => navigate(paths.simulation(workspace.id))}>시뮬레이션에서 보기 ›</button>
-            </p>
-          )}
-        </section>
+        <dl className="an__kpis" aria-label="실행 요약">
+          <div className="an__kpi">
+            <dt>
+              위험 이벤트
+              <small>{types.map((t) => `${RISK_LABEL[t]} ${result.riskByType[t]}`).join(' · ')}</small>
+            </dt>
+            <dd>
+              {total}
+              <small>건</small>
+            </dd>
+          </div>
+          <div className="an__kpi">
+            <dt>평균 작업 시간</dt>
+            <dd>
+              {result.metrics.avgTaskSec}
+              <small>초</small>
+            </dd>
+          </div>
+          <div className="an__kpi">
+            <dt>처리량</dt>
+            <dd>
+              {result.metrics.throughput}
+              <small>건</small>
+            </dd>
+          </div>
+          <div className="an__kpi">
+            <dt>평균 대기 시간</dt>
+            <dd>
+              {result.metrics.avgWaitSec}
+              <small>초</small>
+            </dd>
+          </div>
+        </dl>
 
-        <section className="an__summary fs-card">
-          <h2 className="an__title">실행 요약</h2>
-          <dl className="an__rows">
-            <div>
-              <dt>위험 이벤트</dt>
-              <dd>{result.metrics.riskEvents}건</dd>
-            </div>
-            <div>
-              <dt>평균 작업 시간</dt>
-              <dd>{result.metrics.avgTaskSec}초</dd>
-            </div>
-            <div>
-              <dt>처리량</dt>
-              <dd>
-                {result.metrics.throughput}건 / {minutes}분
-              </dd>
-            </div>
-          </dl>
-        </section>
+        <div className="an__row1">
+          <section className="an__card">
+            <h2 className="an__title">
+              위험 지도<small>배치도 기준</small>
+            </h2>
+            <RiskMap
+              elements={workspace.elements}
+              widthM={workspace.plan.widthM}
+              heightM={workspace.plan.heightM}
+              spots={spots}
+              selected={selected}
+              onSelect={(k) => setSelected(k)}
+            />
+          </section>
 
-        <section className="an__hotspots fs-card">
-          <h2 className="an__title">위험 집중 구역</h2>
-          <ul>
-            {result.hotspots.map((h) => (
-              <li key={h.label}>
-                <button
-                  className={h.eventId && focus === h.eventId ? 'is-active' : ''}
-                  onClick={() => h.eventId && setFocus((f) => (f === h.eventId ? null : h.eventId!))}
-                  onMouseEnter={() => h.eventId && setFocus(h.eventId)}
-                  disabled={!h.eventId}
-                >
-                  <span>{h.label}</span>
-                  <span>{h.count}건</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="an__types fs-card">
-          <h2 className="an__title">위험 유형과 발생 시간</h2>
-          <div className="an__types-body">
-            <ul className="an__typebars">
-              {types.map((t) => {
-                const n = result.riskByType[t]
+          <section className="an__card">
+            <h2 className="an__title">위험 집중 구역</h2>
+            <ol className="an__rank">
+              {hotspots.map((h, i) => {
+                const on = h.label === selected
                 return (
-                  <li key={t}>
-                    <span>{RISK_LABEL[t]}</span>
-                    <span className="an__bar-slot">
-                      <span
-                        className={`an__bar ${n === maxType ? 'an__bar--accent' : ''}`}
-                        style={{ width: `${(n / maxType) * 100}%` }}
-                      />
-                    </span>
-                    <span>{n}건</span>
+                  <li key={h.label} className={on ? 'is-on' : undefined}>
+                    <button className={`an__rank-item ${on ? 'is-on' : ''}`} onClick={() => setSelected(h.label)} aria-pressed={on}>
+                      <span className="an__rank-n">{i + 1}</span>
+                      <span className="an__rank-name">{h.label}</span>
+                      <span className="an__rank-count">{h.count}건</span>
+                      <span className="an__meter">
+                        <b style={{ width: `${(h.count / maxHot) * 100}%` }} />
+                      </span>
+                    </button>
+                    {on && (
+                      <p className="an__rank-detail">
+                        {selectedActors.length > 0 ? selectedActors.join(' · ') : '관련 주체 정보 없음'}
+                        <button onClick={() => navigate(paths.simulation(workspace.id))}>시뮬레이션에서 보기 ›</button>
+                      </p>
+                    )}
                   </li>
                 )
               })}
-            </ul>
+            </ol>
+            {top && total > 0 && (
+              <p className="an__rank-note">
+                위험 이벤트의 <b>{Math.round((top.count / total) * 100)}%</b>가 {top.label}에서 발생했습니다.
+              </p>
+            )}
+            {hotspots.length === 0 && <p className="an__empty">위험 집중 구역이 없습니다.</p>}
+          </section>
+        </div>
+
+        <div className="an__row2">
+          <section className="an__card">
+            <h2 className="an__title">
+              시간대별 위험<small>{Math.round(binSec / 60)}분 단위</small>
+            </h2>
             <div className="an__hist">
-              <p className="an__hist-title">시간별 위험 이벤트</p>
-              <div className="an__hist-bars">
-                {result.timeBins.map((v, i) => (
-                  <div
-                    key={i}
-                    className="an__hist-col"
-                    title={`${fmtClock(i * binSec)}–${fmtClock((i + 1) * binSec)} · ${v}건`}
-                  >
-                    <span className={`an__hist-count ${v === 0 ? 'is-zero' : ''}`}>{v}</span>
-                    <span className="an__hist-bar" style={{ height: `${(v / maxBin) * 62}px` }} />
-                  </div>
-                ))}
-              </div>
-              <div className="an__hist-axis">
-                {Array.from({ length: result.timeBins.length + 1 }, (_, i) => {
-                  const min = Math.round((i * binSec) / 60)
-                  return <span key={i}>{i === 0 || i === result.timeBins.length ? `${min}분` : min}</span>
-                })}
-              </div>
+              {result.timeBins.map((v, i) => (
+                <div key={i} className={`an__hist-col ${i === peakBin && v > 0 ? 'is-peak' : ''}`} title={`${fmtClock(i * binSec)}–${fmtClock((i + 1) * binSec)} · ${v}건`}>
+                  {v > 0 && <span>{v}</span>}
+                  <b style={{ height: `${(v / maxBin) * 84}px` }} />
+                </div>
+              ))}
             </div>
-          </div>
-        </section>
+            <div className="an__hist-axis">
+              {result.timeBins.map((_, i) => (
+                <span key={i}>{i === result.timeBins.length - 1 ? `${Math.round((i * binSec) / 60)}분` : Math.round((i * binSec) / 60)}</span>
+              ))}
+            </div>
+            <p className="an__types">
+              {types.map((t) => (
+                <span key={t}>
+                  {RISK_LABEL[t]}
+                  <b>{result.riskByType[t]}</b>
+                </span>
+              ))}
+            </p>
+          </section>
+
+          <section className="an__card">
+            <h2 className="an__title">관련 주체</h2>
+            {actors.length ? (
+              <ul className="an__actors">
+                {actors.map(([name, n]) => (
+                  <li key={name}>
+                    <span>{name}</span>
+                    <span className="an__actors-count">{n}건</span>
+                    <span className="an__meter">
+                      <b style={{ width: `${(n / maxActor) * 100}%` }} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="an__empty">관련 주체 정보가 없습니다.</p>
+            )}
+          </section>
+
+          <section className="an__card">
+            <h2 className="an__title">개선 우선순위</h2>
+            <table className="an__table">
+              <thead>
+                <tr>
+                  <th>권장 조치</th>
+                  <th>위험</th>
+                  <th>작업 시간</th>
+                  <th>처리량</th>
+                </tr>
+              </thead>
+              <tbody>
+                {actions.map(({ a, d }) => (
+                  <tr key={a.id}>
+                    <td>
+                      {a.title}
+                      <small>
+                        {a.tag}
+                        {a.eventId ? ` · ${a.eventId}` : ''}
+                      </small>
+                    </td>
+                    <td className="is-strong">{sign(d.risk)}건</td>
+                    <td className={Math.abs(d.time) < 0.5 ? 'is-minor' : ''}>{sign(d.time, 1)}초</td>
+                    <td className={d.throughput === 0 ? 'is-minor' : ''}>{sign(d.throughput)}건</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="an__table-note">시험 예시 기준 추정치 · 위험 감소가 큰 순</p>
+          </section>
+        </div>
       </div>
     </div>
   )

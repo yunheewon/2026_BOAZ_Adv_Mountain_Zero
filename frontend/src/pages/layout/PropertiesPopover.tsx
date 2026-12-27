@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Button } from '../../components/Button'
-import { CATALOG_BY_TYPE, ROUTE_OPTIONS } from '../../data/catalog'
-import type { LayoutElement } from '../../types'
+import { CATALOG_BY_TYPE, DOOR_USES, ROUTE_OPTIONS, ZONE_USES } from '../../data/catalog'
+import type { DoorUse, LayoutElement, ZoneUse } from '../../types'
 import { normDeg, round1 } from './geometry'
 
 interface PropertiesPopoverProps {
@@ -65,6 +65,40 @@ export function PropertiesPopover({ el, side, onChange, onDelete, onClose }: Pro
               </select>
             </div>
           </>
+        )}
+        {el.type === 'door' && (
+          <div className="props__row">
+            <label htmlFor="props-door-use">용도</label>
+            <select
+              id="props-door-use"
+              className="props__input props__select"
+              value={el.doorUse ?? 'pedestrian'}
+              onChange={(e) => onChange({ doorUse: e.target.value as DoorUse })}
+            >
+              {DOOR_USES.map((u) => (
+                <option key={u.value} value={u.value}>
+                  {u.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        {el.type === 'waiting' && (
+          <div className="props__row">
+            <label htmlFor="props-zone-use">용도</label>
+            <select
+              id="props-zone-use"
+              className="props__input props__select"
+              value={el.zoneUse ?? 'inbound'}
+              onChange={(e) => onChange({ zoneUse: e.target.value as ZoneUse })}
+            >
+              {ZONE_USES.map((u) => (
+                <option key={u.value} value={u.value}>
+                  {u.label}
+                </option>
+              ))}
+            </select>
+          </div>
         )}
         {el.type === 'speedLimit' && (
           <NumField

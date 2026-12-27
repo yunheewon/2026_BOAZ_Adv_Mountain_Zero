@@ -1,4 +1,4 @@
-import logo from '../assets/figma/icons/logo.svg'
+import logo from '../assets/brand/forksight-logo.png'
 import userIcon from '../assets/figma/icons/nav-user.svg'
 import { navigate, paths, useRoute } from '../router'
 import { useAppState } from '../state/AppState'
@@ -7,15 +7,14 @@ import { Caret } from './Caret'
 import './components.css'
 
 /** Figma "Component / Global Navigation" — 64px 공통 상단 메뉴 */
-export function GlobalNav({ active, flat = false }: { active?: 'home' | 'workspaces'; flat?: boolean }) {
+export function GlobalNav({ active }: { active?: 'home' | 'workspaces' }) {
   const { user, signOut } = useAppState()
   const route = useRoute()
 
   return (
-    <header className={`fs-topbar ${flat ? 'fs-topbar--flat' : ''}`}>
-      <a className="fs-topbar__brand" href="#/" aria-label="FORKSIGHT 홈">
-        <img src={logo} width={32} height={32} alt="" />
-        <span>FORKSIGHT</span>
+    <header className="fs-topbar">
+      <a className="fs-topbar__brand" href="#/" aria-label="Forksight 홈">
+        <img className="fs-topbar__logo" src={logo} width={141} height={28} alt="Forksight" />
       </a>
       <span className="fs-topbar__divider" aria-hidden />
       <nav className="fs-topbar__nav" aria-label="주 메뉴">
