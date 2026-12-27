@@ -26,6 +26,8 @@ OBJECTS = {
     "conveyor": "conveyor",
     "charger": "workstation",
     "safetyBar": "wall",
+    "fence": "wall",
+    "restricted": "wall",
     "door": "door",
 }
 ZONES = {
@@ -88,7 +90,7 @@ def adapt(data):
             )
             limit = (el.limitKmh or cfg.LIMIT_KMH) / 3.6 if el.type == "speedLimit" else None
             zones.append(Zone(el.id, ZONES[el.type], box, allowed, limit))
-        elif el.type not in {"dock", "waiting", "speedBump"}:
+        elif el.type not in {"dock", "waiting", "speedBump", "oneWay", "stopLine", "mirror"}:
             raise ValueError(f"지원하지 않는 요소입니다. {el.label}")
     n = len(agents)
     if n == 0:

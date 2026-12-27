@@ -18,11 +18,22 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m app.preview
 ```
 
+macOS에서는 저장소 루트에서 아래와 같이 실행한다. 주소는 http://127.0.0.1:8017/#/templates 이다.
+
+```bash
+cd frontend && npm ci && node simulation/build.mjs && cd ../backend
+python3 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt -r requirements-simulation.txt
+.venv/bin/python -m uvicorn app.preview:app --host 127.0.0.1 --port 8017
+```
+
 ## 원본 웹과의 경계
 
 - `npm run dev`와 `npm run build`는 기존 웹사이트와 예시 데이터를 유지한다. 기존 Vite 설정, 화면 소스, 도면 업로드 코드는 변경하지 않는다.
 - 전용 빌드에서는 `frontend/simulation/build.mjs`가 배치 화면의 실행 요청과 자동 경로 설정, 결과 화면을 연결한다. 원본 모듈을 파일에 덮어쓰지 않으며 결과를 `frontend/simulation/dist`에만 생성한다. 원본 모듈 경로가 바뀌면 빌드를 중단하고 연결 지점을 알린다.
 - `app.simulation_app:app`이 추가 API와 기존 엔진 편집기를 연결한다. `app.preview`는 전용 빌드와 이 API를 같은 주소에서 제공한다. 기존 `app.main:app`을 단독 실행할 때는 시뮬레이션이 로드되지 않는다.
+- 화면은 `feat/nari`의 UI와 맞췄다. 실시간 재생(`LivePage`)은 예시 시뮬레이션 화면과 같은 구성(위 요약, 재생 영역, 오른쪽 이벤트 패널)을 쓴다. 결과 분석(`LiveResults`)은 엔진 결과를 변환해 예시 결과 분석 화면(`ResultPage`)을 그대로 쓰며, `live` 옵션으로 지표 이름과 위험 유형 이름만 바꾼다.
+- 배치 요소 중 `fence`, `restricted`는 장애물로, `oneWay`, `stopLine`, `mirror`는 표시용으로 엔진에 전달한다.
 - 기존 파일 변경 여부는 저장소 루트에서 `git diff --name-status --diff-filter=DMRT d4c3b7a HEAD`로 확인한다. 변경이 없다면 출력이 비어 있다.
 
 ## 화면 확인

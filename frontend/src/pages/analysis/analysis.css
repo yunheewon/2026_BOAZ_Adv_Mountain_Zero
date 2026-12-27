@@ -51,7 +51,8 @@
 }
 
 .an__title small { color: var(--fs-muted); font-size: 12.5px; font-weight: 600; }
-.an__empty { margin-top: 14px; color: var(--fs-muted); font-size: 13px; }
+.an__empty { margin-top: 14px; color: var(--fs-muted); font-size: 13px; line-height: 1.6; }
+.an__empty .fs-btn { margin-top: 12px; }
 
 /* 요약 */
 .an__kpis {

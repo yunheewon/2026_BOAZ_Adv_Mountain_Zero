@@ -3,7 +3,7 @@ import { GlobalNav } from '../../components/GlobalNav'
 import { StageNav } from '../../components/StageNav'
 import { PageHeader } from '../../components/PageHeader'
 import { Button } from '../../components/Button'
-import { RISK_LABEL } from '../../data/labels'
+import { RISK_LABEL as EXAMPLE_RISK_LABEL } from '../../data/labels'
 import { fmtClock } from '../../hooks/usePlayback'
 import { navigate, paths } from '../../router'
 import type { RecommendedAction, RiskType, SimulationResult, Workspace } from '../../types'
@@ -22,8 +22,16 @@ function delta(a: RecommendedAction) {
   }
 }
 
+/** 실시간 엔진 결과일 때 바뀌는 표시 (시뮬레이션 전용 빌드에서 넘긴다) */
+export interface LiveOptions {
+  /** 근접 판정 거리 (m) */
+  nearM: number
+  riskLabel: Record<RiskType, string>
+}
+
 /** 시안 "결과 분석" — 요약 · 위험 지도(배치도) · 집중 구역 · 시간대 · 관련 주체 · 개선 우선순위 */
-export function ResultPage({ workspace, result }: { workspace: Workspace; result: SimulationResult }) {
+export function ResultPage({ workspace, result, live }: { workspace: Workspace; result: SimulationResult; live?: LiveOptions }) {
+  const RISK_LABEL = live?.riskLabel ?? EXAMPLE_RISK_LABEL
   const minutes = Math.round(result.durationSec / 60)
   const types = Object.keys(result.riskByType) as RiskType[]
   const total = result.metrics.riskEvents
@@ -56,17 +64,28 @@ export function ResultPage({ workspace, result }: { workspace: Workspace; result
   )
 
   const top = hotspots[0]
+  const selectedHot = hotspots.find((h) => h.label === selected)
   const selectedEvents = result.events.filter((e) => e.location === selected)
+  if (!selectedEvents.length && selectedHot) selectedEvents.push(...result.events.filter((e) => e.id === selectedHot.eventId))
   const selectedActors = [...new Set(selectedEvents.flatMap((e) => e.actors ?? []))]
+  const replay = (eventId?: string) =>
+    navigate(paths.simulation(workspace.id) + (eventId ? `?event=${encodeURIComponent(eventId)}` : ''))
 
   return (
     <div className="page">
       <GlobalNav />
       <StageNav workspace={workspace} stage="results" />
-      <PageHeader title="결과 분석" subtitle={`기준안 · ${minutes}분 실행`}>
-        <Button variant="primary" onClick={() => navigate(paths.optimal(workspace.id))}>
-          최적 운영안 보기
-        </Button>
+      <PageHeader
+        title="결과 분석"
+        subtitle={`기준안 · ${minutes}분 실행${live ? ` · 근접 기준 ${live.nearM} m 미만 · 실제 사고 판정 아님` : ''}`}
+      >
+        {live ? (
+          <Button onClick={() => replay()}>기준안 재생</Button>
+        ) : (
+          <Button variant="primary" onClick={() => navigate(paths.optimal(workspace.id))}>
+            최적 운영안 보기
+          </Button>
+        )}
       </PageHeader>
 
       <div className="an">
@@ -82,26 +101,36 @@ export function ResultPage({ workspace, result }: { workspace: Workspace; result
             </dd>
           </div>
           <div className="an__kpi">
-            <dt>평균 작업 시간</dt>
+            <dt>{live ? '평균 이동 시간' : '평균 작업 시간'}</dt>
             <dd>
-              {result.metrics.avgTaskSec}
+              {live && !result.metrics.throughput ? '–' : result.metrics.avgTaskSec}
               <small>초</small>
             </dd>
           </div>
           <div className="an__kpi">
-            <dt>처리량</dt>
+            <dt>{live ? '이동 완료' : '처리량'}</dt>
             <dd>
               {result.metrics.throughput}
               <small>건</small>
             </dd>
           </div>
-          <div className="an__kpi">
-            <dt>평균 대기 시간</dt>
-            <dd>
-              {result.metrics.avgWaitSec}
-              <small>초</small>
-            </dd>
-          </div>
+          {live ? (
+            <div className="an__kpi">
+              <dt>근접 기준</dt>
+              <dd>
+                {live.nearM}
+                <small>m 미만</small>
+              </dd>
+            </div>
+          ) : (
+            <div className="an__kpi">
+              <dt>평균 대기 시간</dt>
+              <dd>
+                {result.metrics.avgWaitSec}
+                <small>초</small>
+              </dd>
+            </div>
+          )}
         </dl>
 
         <div className="an__row1">
@@ -137,7 +166,7 @@ export function ResultPage({ workspace, result }: { workspace: Workspace; result
                     {on && (
                       <p className="an__rank-detail">
                         {selectedActors.length > 0 ? selectedActors.join(' · ') : '관련 주체 정보 없음'}
-                        <button onClick={() => navigate(paths.simulation(workspace.id))}>시뮬레이션에서 보기 ›</button>
+                        <button onClick={() => replay(h.eventId)}>시뮬레이션에서 보기 ›</button>
                       </p>
                     )}
                   </li>
@@ -156,7 +185,7 @@ export function ResultPage({ workspace, result }: { workspace: Workspace; result
         <div className="an__row2">
           <section className="an__card">
             <h2 className="an__title">
-              시간대별 위험<small>{Math.round(binSec / 60)}분 단위</small>
+              시간대별 위험<small>{binSec % 60 ? `${Math.round(binSec)}초` : `${binSec / 60}분`} 단위</small>
             </h2>
             <div className="an__hist">
               {result.timeBins.map((v, i) => (
@@ -202,6 +231,15 @@ export function ResultPage({ workspace, result }: { workspace: Workspace; result
 
           <section className="an__card">
             <h2 className="an__title">개선 우선순위</h2>
+            {actions.length === 0 ? (
+              <div className="an__empty">
+                <p>권장 조치는 아직 계산하지 않습니다. 시뮬레이션에서 이동 주체의 속도를 바꿔 시험해 볼 수 있습니다.</p>
+                <Button size="sm" onClick={() => replay()}>
+                  속도 변경 시험하기
+                </Button>
+              </div>
+            ) : (
+            <>
             <table className="an__table">
               <thead>
                 <tr>
@@ -229,6 +267,8 @@ export function ResultPage({ workspace, result }: { workspace: Workspace; result
               </tbody>
             </table>
             <p className="an__table-note">시험 예시 기준 추정치 · 위험 감소가 큰 순</p>
+            </>
+            )}
           </section>
         </div>
       </div>

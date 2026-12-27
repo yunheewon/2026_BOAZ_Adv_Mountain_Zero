@@ -29,7 +29,7 @@ export function LiveMap({ workspace, result, time, routeId }: {
   return (
     <div ref={ref} className="live-map" style={{ backgroundSize: scale * 2 + 'px ' + scale * 2 + 'px' }}>
       <FixedLayer elements={workspace.elements} result={result} scale={scale} />
-      {route && end && (
+      {route && end && scale > 0 && (
         <svg viewBox={`0 0 ${widthM} ${heightM}`} className="live-route">
           <polyline points={route.points.map(p => p.join(',')).join(' ')} fill="none" stroke="#087fd3"
             strokeWidth={2.5 / scale} strokeDasharray={`${6 / scale} ${3 / scale}`} />
