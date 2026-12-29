@@ -1,15 +1,17 @@
 /**
  * FORKSIGHT API 연결 지점
  *
- * 지금은 백엔드(FastAPI)에 /api/health 만 있어서 모든 함수가 src/data/example.ts 의
- * 예시 데이터를 돌려줍니다. 각 함수의 `TODO(API)` 주석 위치에서 fetch 로 바꾸면 되고,
- * 화면 컴포넌트는 이 파일의 함수 시그니처만 사용합니다.
+ * 도면 업로드(uploadFloorPlan)는 백엔드에 연결되어 있습니다. 나머지 함수는 아직
+ * src/data/example.ts 의 예시 데이터를 돌려줍니다. 각 함수의 `TODO(API)` 주석 위치에서
+ * fetch 로 바꾸면 되고, 화면 컴포넌트는 이 파일의 함수 시그니처만 사용합니다.
  *
  */
 import type { FloorPlan, LayoutElement, OptimalPlan, SimulationResult, TrialResult } from '../types'
-import { exampleBaselineResult, exampleOptimalPlan, exampleRecognizedPlan } from '../data/example'
+import { exampleBaselineResult, exampleOptimalPlan } from '../data/example'
 
-export const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000'
+// 개발 서버(vite, 5173)에서는 FastAPI(8000)로, 빌드해서 FastAPI 가 함께 내보낼 때는 같은 주소로 요청한다
+export const API_BASE_URL: string =
+  import.meta.env.VITE_API_BASE_URL ?? (import.meta.env.DEV ? 'http://localhost:8000' : '')
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -18,17 +20,30 @@ function pendingRequest(endpoint: string, payload: unknown) {
   if (import.meta.env.DEV) console.debug(`[API 미연결 · 예시 데이터 사용] ${endpoint}`, payload)
 }
 
-/** 도면 업로드 → 크기·요소 인식 */
+/** 도면 업로드 → 크기·요소 인식 (백엔드 app/floorplan 파이프라인) */
 export async function uploadFloorPlan(file: File): Promise<{ plan: FloorPlan; elements: LayoutElement[] }> {
-  // TODO(API): POST `${API_BASE_URL}/api/v1/floorplans` (multipart: file)
-  //            → { plan: FloorPlan, elements: LayoutElement[] }
-  pendingRequest('POST /api/v1/floorplans', { fileName: file.name, size: file.size })
-  await wait(300)
-  const previewUrl = file.type.startsWith('image/') ? URL.createObjectURL(file) : undefined
-  return {
-    plan: { fileName: file.name, previewUrl, widthM: 60, heightM: 40, gridM: 1, rotation: 0 },
-    elements: exampleRecognizedPlan(),
+  // 축척(width_m 등)을 보내지 않으면 서버가 벽 두께로 크기를 어림한다 → "도면 확인" 화면에서 가로·세로를 고친다
+  const body = new FormData()
+  body.append('file', file)
+  body.append('with_overlay', 'false')
+  body.append('with_preview', 'true')
+  const response = await fetch(`${API_BASE_URL}/api/v1/floorplans`, { method: 'POST', body }).catch(() => {
+    throw new Error('도면 인식 서버에 연결할 수 없습니다. FastAPI 실행 상태를 확인하세요.')
+  })
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({}))
+    throw new Error(typeof error.detail === 'string' ? error.detail : '도면을 인식하지 못했습니다. 다른 파일로 시도하세요.')
   }
+  const data: { plan: FloorPlan; elements: LayoutElement[]; preview_png_base64?: string | null } =
+    await response.json()
+  const { fileName, widthM, heightM, gridM, rotation } = data.plan
+  // 미리보기는 서버가 건물 범위만 잘라 준 그림을 쓴다. 원본에는 여백·치수선·표제란이 있어 요소 위치와 어긋난다
+  let previewUrl: string | undefined
+  if (data.preview_png_base64) {
+    const bytes = Uint8Array.from(atob(data.preview_png_base64), (c) => c.charCodeAt(0))
+    previewUrl = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }))
+  }
+  return { plan: { fileName, previewUrl, widthM, heightM, gridM, rotation }, elements: data.elements }
 }
 
 /** 기준안 시뮬레이션 실행 */

@@ -122,7 +122,9 @@ def to_web(layout: dict, grid_m: float = 1.0) -> dict:
         counts[kind] += 1
         label = f"화물 출입구 {counts[kind]}" if kind == "dock" else f"출입문 {counts[kind]}"
         x0, y0, x1, y1 = _door_box(d, max(thick, MIN_DOOR_DEPTH_M), width_m, height_m)
-        elements.append(_element(d["id"], "door", label, x0, y0, x1 - x0, y1 - y0))
+        door = _element(d["id"], "door", label, x0, y0, x1 - x0, y1 - y0)
+        door["doorUse"] = "vehicle" if kind == "dock" else "pedestrian"   # 넓은 출입구(2.5m 이상)는 차량용
+        elements.append(door)
 
     seen: dict[str, int] = {}
     for o in layout.get("objects", []):

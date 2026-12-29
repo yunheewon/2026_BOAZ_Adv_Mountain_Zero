@@ -76,3 +76,4 @@ class FloorplanResponse(BaseModel):
     elements: list[dict]
     layout: dict
     overlay_png_base64: str | None = None
+    preview_png_base64: str | None = None

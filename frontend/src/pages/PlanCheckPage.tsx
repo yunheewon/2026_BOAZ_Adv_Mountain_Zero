@@ -27,11 +27,32 @@ export function PlanCheckPage({ workspace }: { workspace: Workspace }) {
 
   const setNum = (key: 'widthM' | 'heightM' | 'gridM' | 'rotation', raw: string, min: number, max: number) => {
     const v = Number(raw)
-    if (Number.isFinite(v)) setPlan((p) => ({ ...p, [key]: Math.min(max, Math.max(min, v)) }))
+    if (!Number.isFinite(v)) return
+    const next = Math.min(max, Math.max(min, v))
+    // 인식된 크기는 어림값일 수 있다. 가로·세로를 고치면 인식된 요소도 같은 비율로 늘리거나 줄인다.
+    // 숫자를 한 글자씩 치는 동안(예: 40 → "4" → "40")에도 불리므로 여기서는 반올림·최소 크기 보정을 하지 않는다.
+    // 그래야 5m 로 줄었다가 40m 로 돌아와도 모양이 그대로다. 반올림은 "배치 시작" 때 한 번만 한다.
+    if ((key === 'widthM' || key === 'heightM') && next !== plan[key]) {
+      const sx = key === 'widthM' ? next / plan.widthM : 1
+      const sy = key === 'heightM' ? next / plan.heightM : 1
+      setElements((els) =>
+        els.map((el) => {
+          const turned = Math.round(el.rotation / 90) % 2 !== 0 // 90°·270° 로 놓인 요소는 너비가 세로 방향이다
+          const w = el.w * (turned ? sy : sx)
+          const h = el.h * (turned ? sx : sy)
+          const cx = (el.x + el.w / 2) * sx
+          const cy = (el.y + el.h / 2) * sy
+          return { ...el, x: cx - w / 2, y: cy - h / 2, w, h }
+        }),
+      )
+    }
+    setPlan((p) => ({ ...p, [key]: next }))
   }
 
   const start = () => {
-    updateWorkspace(workspace.id, { plan, elements, status: 'editing' })
+    const r2 = (n: number) => Math.round(n * 100) / 100
+    const rounded = elements.map((el) => ({ ...el, x: r2(el.x), y: r2(el.y), w: r2(el.w), h: r2(el.h) }))
+    updateWorkspace(workspace.id, { plan, elements: rounded, status: 'editing' })
     navigate(paths.layout(workspace.id))
   }
 

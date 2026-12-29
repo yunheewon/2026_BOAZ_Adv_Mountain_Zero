@@ -37,6 +37,22 @@ def _parse_two_point(text: str | None):
     return vals
 
 
+def _building_preview(res, max_side: int = 1600) -> str | None:
+    """도면에서 건물 범위(plan 의 가로×세로와 같은 영역)만 잘라 낸 그림.
+    웹 편집기가 이 그림을 배경으로 깔면 인식된 요소와 위치가 맞는다 (여백·치수선·표제란 제외)."""
+    w_m, h_m = res.layout["meta"]["bbox_m"]
+    x0, y0 = (int(round(v)) for v in res.origin_px)
+    x1, y1 = int(round(x0 + w_m * res.px_per_m)), int(round(y0 + h_m * res.px_per_m))
+    crop = res.image[max(0, y0):y1, max(0, x0):x1]
+    if crop.size == 0:
+        return None
+    k = max_side / max(crop.shape[:2])
+    if k < 1:
+        crop = cv2.resize(crop, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+    ok, buf = cv2.imencode(".png", crop)
+    return base64.b64encode(buf.tobytes()).decode() if ok else None
+
+
 @router.post("/floorplans", response_model=FloorplanResponse)
 async def create_from_floorplan(
     file: UploadFile = File(..., description="도면 이미지(PNG/JPG/PDF)"),
@@ -47,6 +63,7 @@ async def create_from_floorplan(
     cell_m: float = Form(0.25, description="점유 격자 칸 크기(m)"),
     grid_m: float = Form(1.0, description="웹 편집기 격자 간격(m)"),
     with_overlay: bool = Form(True),
+    with_preview: bool = Form(False, description="건물 범위만 잘라 낸 도면 그림(base64 PNG)을 함께 받는다"),
 ):
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in ALLOWED:
@@ -68,8 +85,9 @@ async def create_from_floorplan(
         img = res.image if res.image.ndim == 3 else cv2.cvtColor(res.image, cv2.COLOR_GRAY2BGR)
         ok, buf = cv2.imencode(".png", draw_layout(res.layout, img.copy(), res.px_per_m, res.origin_px))
         overlay = base64.b64encode(buf.tobytes()).decode() if ok else None
+    preview = _building_preview(res) if with_preview else None
     return FloorplanResponse(**to_web(res.layout, grid_m), layout=res.layout,
-                             overlay_png_base64=overlay)
+                             overlay_png_base64=overlay, preview_png_base64=preview)
 
 
 @router.post("/layouts/analyze")

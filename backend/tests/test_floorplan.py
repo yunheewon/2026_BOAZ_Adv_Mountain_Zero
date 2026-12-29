@@ -93,6 +93,41 @@ def test_api_upload_returns_layout_and_overlay():
     assert body["overlay_png_base64"]
 
 
+def test_api_preview_is_cropped_to_building():
+    """미리보기 그림은 건물 범위만 잘라 준다 → 가로세로 비율이 plan 과 같다 (여백·표제란 제외)."""
+    import base64
+
+    import cv2
+    import numpy as np
+
+    with open(FIX / "plan_A.png", "rb") as f:
+        r = client.post("/api/v1/floorplans", files={"file": ("plan_A.png", f, "image/png")},
+                        data={"width_m": "40", "detector": "rule_based", "with_overlay": "false",
+                              "with_preview": "true"})
+    body = r.json()
+    assert body["overlay_png_base64"] is None
+    img = cv2.imdecode(np.frombuffer(base64.b64decode(body["preview_png_base64"]), np.uint8), 1)
+    full = cv2.imread(str(FIX / "plan_A.png"))
+    assert img.shape[1] < full.shape[1] and img.shape[0] < full.shape[0]
+    assert img.shape[1] / img.shape[0] == pytest.approx(body["plan"]["widthM"] / body["plan"]["heightM"], rel=0.01)
+
+
+def test_detections_outside_building_are_dropped(monkeypatch):
+    """학습 모델은 도면 전체를 보므로 표제란 같은 건물 밖 물체를 찾기도 한다. 그런 것은 결과에서 뺀다."""
+    from app.floorplan import pipeline
+    from app.floorplan.detectors import Detection
+
+    class Fake:
+        def detect(self, img, mask, pm):
+            h, w = img.shape[:2]
+            return [Detection("machine", w / 2, h / 2, 2 * pm, 2 * pm),      # 건물 안
+                    Detection("machine", w - 5, h - 5, 2 * pm, 2 * pm)]      # 도면 구석 (건물 밖)
+
+    monkeypatch.setattr(pipeline, "get_detector", lambda name, **kw: Fake())
+    L = floorplan_to_layout(FIX / "plan_A.png", width_m=40, outline="rule", detector="rule_based").layout
+    assert len(L["objects"]) == 1
+
+
 def test_api_rejects_bad_input():
     r = client.post("/api/v1/floorplans", files={"file": ("x.txt", b"hi", "text/plain")})
     assert r.status_code == 400

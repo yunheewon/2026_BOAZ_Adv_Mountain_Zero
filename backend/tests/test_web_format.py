@@ -106,6 +106,11 @@ def test_plan_a_values(converted):
                                 "confidence": 1.0}
     assert by_id["pillar_01"]["type"] == "column"
     assert by_id["door_03"]["label"] == "화물 출입구 1"
+    assert by_id["door_03"]["doorUse"] == "vehicle"          # 넓은 출입구 → 차량용
+    for e in web["elements"]:
+        if e["type"] == "door":
+            assert e["doorUse"] == ("vehicle" if e["label"].startswith("화물") else "pedestrian")
+    assert by_id["door_01"]["doorUse"] == "pedestrian"
     counts = {}
     for el in web["elements"]:
         counts[el["type"]] = counts.get(el["type"], 0) + 1

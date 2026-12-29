@@ -100,6 +100,10 @@ def floorplan_to_layout(path: str | Path, px_per_m=None, width_m=None, two_point
     s = extract_structure(img, pm, fp)
     detector = resolve_detector_name(detector)
     dets = get_detector(detector, **(detector_kwargs or {})).detect(img, s["object_mask"], pm)
+    # 건물 밖에서 찾은 것(표제란·범례·정면도 등)은 버린다. 학습 모델은 도면 전체를 보기 때문에 필요하다.
+    fh, fw = s["fp"].shape[:2]
+    dets = [d for d in dets
+            if 0 <= int(d.cy) < fh and 0 <= int(d.cx) < fw and s["fp"][int(d.cy), int(d.cx)]]
 
     ys, xs = np.where(s["fp"])
     x0, y0 = float(xs.min()), float(ys.min())
