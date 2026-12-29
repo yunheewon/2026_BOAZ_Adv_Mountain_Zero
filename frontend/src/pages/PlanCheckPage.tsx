@@ -3,6 +3,7 @@ import { GlobalNav } from '../components/GlobalNav'
 import { StageNav } from '../components/StageNav'
 import { PageHeader } from '../components/PageHeader'
 import { Button } from '../components/Button'
+import { canRecognizeAgain, recognizeAgain } from '../api/forksight'
 import { useElementSize } from '../hooks/useElementSize'
 import { navigate, paths } from '../router'
 import { useAppState } from '../state/AppState'
@@ -17,6 +18,8 @@ export function PlanCheckPage({ workspace }: { workspace: Workspace }) {
   const [plan, setPlan] = useState<FloorPlan>(workspace.plan)
   const [elements, setElements] = useState<LayoutElement[]>(workspace.elements)
   const [selected, setSelected] = useState<string | null>(null)
+  const [recognizing, setRecognizing] = useState(false)
+  const [recognizeNote, setRecognizeNote] = useState<string | null>(null)
   const [areaRef, area] = useElementSize<HTMLDivElement>()
   const drag = useRef<{ id: string; x: number; y: number; ox: number; oy: number } | null>(null)
 
@@ -56,6 +59,23 @@ export function PlanCheckPage({ workspace }: { workspace: Workspace }) {
     navigate(paths.layout(workspace.id))
   }
 
+  // 처음 인식은 크기를 어림해서 한다. 실제 가로 길이를 넣고 다시 인식하면 선반·기둥을 더 정확히 찾는다
+  const recognize = async () => {
+    setRecognizing(true)
+    setRecognizeNote(null)
+    try {
+      const again = await recognizeAgain(plan, plan.widthM)
+      setPlan((p) => ({ ...again.plan, gridM: p.gridM, rotation: p.rotation }))
+      setElements(again.elements)
+      setSelected(null)
+      setRecognizeNote(`가로 ${fmt(again.plan.widthM)} m 기준으로 다시 인식했습니다.`)
+    } catch (e) {
+      setRecognizeNote(e instanceof Error ? e.message : '다시 인식하지 못했습니다.')
+    } finally {
+      setRecognizing(false)
+    }
+  }
+
   const gridStep = plan.gridM * pxPerM
 
   return (
@@ -85,6 +105,16 @@ export function PlanCheckPage({ workspace }: { workspace: Workspace }) {
             <NumberRow label="격자 간격" unit="m" value={plan.gridM} step={0.5} onChange={(v) => setNum('gridM', v, 0.5, 10)} />
             <NumberRow label="회전" unit="°" value={plan.rotation} step={90} onChange={(v) => setNum('rotation', v, -360, 360)} />
           </dl>
+          {canRecognizeAgain(plan) && (
+            <div className="plan__again">
+              <Button onClick={recognize} disabled={recognizing}>
+                {recognizing ? '인식 중…' : '이 가로 길이로 다시 인식'}
+              </Button>
+              <p className="plan__hint">
+                {recognizeNote ?? '처음 크기는 어림값입니다. 실제 가로 길이를 넣고 다시 인식하면 더 정확합니다.'}
+              </p>
+            </div>
+          )}
           <p className="plan__note">실측 길이를 기준으로 도면과 격자를 맞춥니다.</p>
           <p className="plan__hint">미리보기의 구역을 끌어 위치를 고칠 수 있습니다.</p>
         </section>

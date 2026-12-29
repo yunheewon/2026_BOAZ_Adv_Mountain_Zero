@@ -20,13 +20,20 @@ function pendingRequest(endpoint: string, payload: unknown) {
   if (import.meta.env.DEV) console.debug(`[API 미연결 · 예시 데이터 사용] ${endpoint}`, payload)
 }
 
+// 다시 인식할 때 쓰려고 올린 파일을 미리보기 주소로 기억해 둔다 (새로고침하면 사라진다)
+const uploadedFiles = new Map<string, File>()
+
 /** 도면 업로드 → 크기·요소 인식 (백엔드 app/floorplan 파이프라인) */
-export async function uploadFloorPlan(file: File): Promise<{ plan: FloorPlan; elements: LayoutElement[] }> {
-  // 축척(width_m 등)을 보내지 않으면 서버가 벽 두께로 크기를 어림한다 → "도면 확인" 화면에서 가로·세로를 고친다
+export async function uploadFloorPlan(
+  file: File,
+  options: { widthM?: number } = {},
+): Promise<{ plan: FloorPlan; elements: LayoutElement[] }> {
+  // 가로 길이(widthM)를 보내지 않으면 서버가 벽 두께로 크기를 어림한다 → "도면 확인" 화면에서 고친다
   const body = new FormData()
   body.append('file', file)
   body.append('with_overlay', 'false')
   body.append('with_preview', 'true')
+  if (options.widthM) body.append('width_m', String(options.widthM))
   const response = await fetch(`${API_BASE_URL}/api/v1/floorplans`, { method: 'POST', body }).catch(() => {
     throw new Error('도면 인식 서버에 연결할 수 없습니다. FastAPI 실행 상태를 확인하세요.')
   })
@@ -42,8 +49,27 @@ export async function uploadFloorPlan(file: File): Promise<{ plan: FloorPlan; el
   if (data.preview_png_base64) {
     const bytes = Uint8Array.from(atob(data.preview_png_base64), (c) => c.charCodeAt(0))
     previewUrl = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }))
+    uploadedFiles.set(previewUrl, file)
   }
   return { plan: { fileName, previewUrl, widthM, heightM, gridM, rotation }, elements: data.elements }
+}
+
+/** 이 도면을 실제 가로 길이로 다시 인식할 수 있는지 (이번 접속에서 올린 파일만 가능) */
+export function canRecognizeAgain(plan: FloorPlan): boolean {
+  return !!plan.previewUrl && uploadedFiles.has(plan.previewUrl)
+}
+
+/**
+ * 실제 가로 길이를 알려 주고 도면을 다시 인식한다.
+ * 처음에는 크기를 어림해서 인식하므로, 어림이 많이 틀리면 선반·기둥을 놓친다. 실제 길이를 주면 더 정확하다.
+ */
+export async function recognizeAgain(
+  plan: FloorPlan,
+  widthM: number,
+): Promise<{ plan: FloorPlan; elements: LayoutElement[] }> {
+  const file = plan.previewUrl ? uploadedFiles.get(plan.previewUrl) : undefined
+  if (!file) throw new Error('도면 파일을 다시 올려 주세요.')
+  return uploadFloorPlan(file, { widthM })
 }
 
 /** 기준안 시뮬레이션 실행 */
