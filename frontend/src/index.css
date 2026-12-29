@@ -1,111 +1,103 @@
+/*
+ * FORKSIGHT design tokens — Figma "00 / 개발 전달 가이드" 기준
+ * 홈 화면 시안 기준으로 통일: 배경 #FFFFFF · 카드 #FFFFFF + 옅은 그림자 · 선 #D6DEE9 · 주요 색 #1F5ED8
+ */
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+  --fs-background: #ffffff;
+  --fs-white: #ffffff;
+  --fs-border: #d6dee9;
+  --fs-subtle: #f4f6fa;
+  --fs-text: #182332;
+  --fs-muted: #67778b;
+  --fs-accent: #1f5ed8;
+  --fs-accent-light: #edf3fd;
+  --fs-warning: #e79835;
+  --fs-risk: #ed913a;
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+  --fs-nav-selected-bg: #edf3fd;
+  --fs-nav-selected-text: #1f5ed8;
+  --fs-stage-selected-text: #1f5ed8;
+  --fs-stage-bg: #ffffff;
+  --fs-stage-border: #e3e8ef;
+  --fs-outline-border: #d0d9e6;
+  --fs-hero-bg: #ffffff;
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
+  --fs-shadow-button: 0 3px 3.5px rgba(33, 82, 173, 0.1);
+  --fs-shadow-topbar: 0 2px 7px rgba(56, 89, 153, 0.06);
+  --fs-shadow-card: 0 1px 2px rgba(20, 40, 80, 0.05), 0 6px 18px rgba(20, 40, 80, 0.06);
+
+  --fs-font: 'SUIT Variable', SUIT, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  font-family: var(--fs-font);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: normal;
+  color: var(--fs-text);
+  background: var(--fs-background);
+  color-scheme: light;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
-}
-
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
+html,
 body {
   margin: 0;
+  min-height: 100%;
+}
+
+body {
+  min-width: 1280px;
+}
+
+#root {
+  min-height: 100vh;
 }
 
 h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
-}
-
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
+h2,
+h3,
 p {
   margin: 0;
 }
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
+strong,
+b {
+  font-weight: 600;
 }
 
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+img {
+  display: block;
+}
+
+:focus-visible {
+  outline: 2px solid var(--fs-accent);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }

@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FORKSIGHT · 로컬 시뮬레이션 재생</title>
+<style>
+:root{--ink:#1d2229;--muted:#6c798b;--line:#dce3eb;--orange:#ff4b16}
+*{box-sizing:border-box}body{margin:0;background:#fff;color:var(--ink);font:14px "Segoe UI","Malgun Gothic",system-ui,sans-serif}main{max-width:1500px;margin:auto;padding:26px}h1{font-size:22px;letter-spacing:-.7px;margin:0 0 7px}.note{color:var(--muted);line-height:1.6;font-size:12px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:20px;margin-top:22px}.panel{background:white;border:1px solid var(--line);border-radius:6px;padding:18px;min-width:0}#map{touch-action:none;display:block;width:100%;height:auto;max-height:65vh;border:1px solid #b4c2cd;background:#f5f6f7}.map-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:12px 0}.map-tools button,.map-tools select{padding:7px 9px;font-size:11px}#map-zoom{min-width:40px;text-align:center;font-size:11px}#map[data-pan=true]{cursor:grab}#map[data-panning=true]{cursor:grabbing}.map-tools button[aria-pressed=true]{background:#fff0e9;border-color:#ff9875}.controls{display:flex;align-items:center;flex-wrap:wrap;gap:13px;padding:16px 18px;margin:0 -1px;background:#1e242c;color:white;font-size:12px;border-radius:0 0 5px 5px}.controls button,.controls select{background:#303943;border-color:#56616d;color:white}.controls label{display:flex;gap:5px;align-items:center}.controls #clock{margin-left:auto;font-variant-numeric:tabular-nums}button,select{font:inherit;color:var(--ink);border:1px solid #d1dbe7;background:white;border-radius:5px;padding:8px 12px;cursor:pointer}button:hover{border-color:#ff8b64}button:disabled{opacity:.5;cursor:default}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #2377d3;outline-offset:3px}#play{background:var(--orange);color:white;border-color:var(--orange);font-weight:700}#seek{display:block;width:100%;accent-color:var(--orange);margin:0;background:#1e242c;padding:18px 16px 14px;height:44px}.element-icon{width:30px;height:22px;vertical-align:middle}.legend span{display:inline-flex;align-items:center;gap:4px}.legend span[hidden]{display:none}.legend{display:flex;gap:18px;margin:12px 0;color:var(--muted);font-size:12px}.orange{color:#d54516}.blue{color:#1565c0}dl{margin:0}dt{color:var(--muted);font-size:11px;margin-top:18px}dd{font-size:23px;font-weight:600;margin:5px 0;padding-bottom:13px;border-bottom:1px solid #edf1f5;font-variant-numeric:tabular-nums}#status{padding:11px;border-radius:5px;background:#f4f7fa;font-size:12px;line-height:1.6}#status.near{background:#fff0e8;color:#a6310e}#events,#actions{display:grid;gap:7px}#events button,#actions button{text-align:left;font-size:11px;line-height:1.7}h2{font-size:14px;margin:23px 0 12px}.small{font-size:11px;color:var(--muted);line-height:1.8}#agent-status{padding-left:17px;font-size:12px;line-height:1.8}input[type=checkbox]{accent-color:var(--orange)}
+@media(max-width:800px){main{padding:18px 12px}.layout{grid-template-columns:1fr}.panel{padding:12px}.controls{gap:10px}.controls #clock{margin-left:0}}
+</style>
+</head>
+<body>
+<main>
+<h1>FORKSIGHT · 시뮬레이션 재생</h1>
+<div class="note">로컬 결과 확인용 · 인터넷 연결이나 서버 실행 없이 작동합니다.</div>
+<div class="layout">
+<section class="panel" aria-label="시뮬레이션 재생">
+<div id="scenario-name" class="small"></div>
+<div class="legend"><span data-legend="forklift">지게차</span><span data-legend="worker">작업자</span><span data-legend="truck">운반 트럭</span><span data-legend="agv">AGV</span></div>
+<div class="map-tools" role="group" aria-label="지도 확대와 이동">
+<button id="map-out" aria-label="지도 축소">−</button><output id="map-zoom" aria-label="지도 배율">100%</output><button id="map-in" aria-label="지도 확대">＋</button>
+<button id="map-fit">전체 보기</button><button id="map-pan" aria-pressed="false">지도 이동</button>
+<select id="focus-agent" aria-label="확대할 이동 주체"></select><button id="map-focus" aria-pressed="false" aria-controls="map">선택 개체 따라보기</button>
+</div><p class="small">선택 개체 따라보기: 재생·시간 이동 중에도 계속 추적 · 전체 보기·지도 이동·Space+드래그로 추적 해제 · 휠로 확대·축소</p>
+<svg id="map" tabindex="0" viewBox="0 0 760 560" role="img" aria-label="시간별 지게차와 작업자 위치"></svg>
+<input id="seek" type="range" min="0" step="0.01" value="0" aria-label="재생 시간">
+<div class="controls">
+<label><input id="show-paths" type="checkbox" checked> 경로</label>
+<label><input id="show-risk" type="checkbox" checked> 위험 표시</label>
+<button id="play" type="button">재생</button>
+<button id="reset" type="button">처음으로</button>
+<label>재생 속도 <select id="rate"><option value=".5">0.5배</option><option value="1" selected>1배</option><option value="2">2배</option><option value="4">4배</option></select></label>
+<output id="clock" aria-label="현재 시각"></output>
+</div>
+<p class="small">슬라이더로 시간을 이동하거나 오른쪽 사건을 선택하세요. 붉은 격자는 전체 실행의 근접 노출 위치입니다. 각 요소의 그림은 설정된 점유 크기 안에 표시됩니다.</p>
+</section>
+<aside class="panel">
+<div id="status" role="status">분석 준비</div>
+<dl><dt>현재 최소 외곽 간격 (표본 기준)</dt><dd id="clearance"></dd><dt>전체 작업 완료 / 미완료</dt><dd id="completion"></dd><dt>전체 근접 사건</dt><dd id="event-count"></dd><dt>전체 쌍별 노출시간</dt><dd id="exposure"></dd>
+<dt>정지 / 양보 횟수</dt><dd id="stop-yield"></dd>
+<dt>전체 대기시간</dt><dd id="waiting"></dd></dl>
+<h2>선택한 이동 주체</h2><div id="selected-agent" class="small">지도에서 이동 주체를 선택하세요.</div>
+<h2>이동 상태</h2><ul id="agent-status"></ul>
+<h2>근접 사건으로 이동</h2><div id="events"></div>
+<h2>행동 변화로 이동</h2><div id="actions"></div>
+<h2>운행 여유 · 미검증 항목</h2><ul id="layout-warnings" class="small"></ul><p id="model-note" class="small"></p>
+</aside>
+</div>
+</main>
+<script id="simulation-data" type="application/json">__SIMULATION_DATA__</script>
+<script>__ELEMENT_ART__</script>
+<script>__MAP_VIEWPORT__</script>
+<script>
+"use strict";
+const art=globalThis.ForksightArt;
+const data=JSON.parse(document.getElementById("simulation-data").textContent);
+const scenario=data.scenario, duration=scenario.duration_s;
+const $=id=>document.getElementById(id);
+const svg=$("map"), ns="http://www.w3.org/2000/svg";
+let following=false;
+const camera=globalThis.ForksightViewport.create(svg,{base:[0,0,760,560],onInteract:()=>setFollowing(false),onChange({zoom,hand}){
+  $("map-zoom").textContent=Math.round(zoom*100)+"%";
+  $("map-out").disabled=zoom<=1.00001;$("map-in").disabled=zoom>=11.999;
+  $("map-pan").setAttribute("aria-pressed",String(hand));
+}});
+$("map-in").addEventListener("click",()=>camera.zoomIn());
+$("map-out").addEventListener("click",()=>camera.zoomOut());
+$("map-fit").addEventListener("click",()=>{setFollowing(false);camera.fit();});
+$("map-pan").addEventListener("click",()=>{setFollowing(false);camera.toggleHand();});
+function element(name,attrs,parent=svg,text){
+  const e=document.createElementNS(ns,name);
+  for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));
+  if(text!==undefined)e.textContent=text;
+  parent.appendChild(e);return e;
+}
+const scale=Math.min(650/scenario.width_m,450/scenario.height_m);
+const left=(760-scenario.width_m*scale)/2, bottom=500;
+const px=x=>left+x*scale, py=y=>bottom-y*scale;
+element("rect",{x:left,y:py(scenario.height_m),width:scenario.width_m*scale,height:scenario.height_m*scale,fill:"#f8fafc",stroke:"#637488"});
+const gridStep=Math.max(1,Math.ceil(Math.max(scenario.width_m,scenario.height_m)/40));
+for(let x=gridStep;x<scenario.width_m;x+=gridStep)element("line",{x1:px(x),y1:py(0),x2:px(x),y2:py(scenario.height_m),stroke:"#e5eaf0"});
+for(let y=gridStep;y<scenario.height_m;y+=gridStep)element("line",{x1:px(0),y1:py(y),x2:px(scenario.width_m),y2:py(y),stroke:"#e5eaf0"});
+element("text",{x:left,y:525,"font-size":13},svg,"(0, 0)");
+element("text",{x:px(scenario.width_m),y:525,"font-size":13,"text-anchor":"end"},svg,scenario.width_m+" m");
+element("text",{x:left,y:py(scenario.height_m)-12,"font-size":13},svg,scenario.height_m+" m");
+if(scenario.traffic_rule){
+  const z=scenario.traffic_rule.conflict_zone_m;
+  element("rect",{x:px(z[0]),y:py(z[3]),width:(z[2]-z[0])*scale,height:(z[3]-z[1])*scale,fill:"#ffe3a0",opacity:.6,stroke:"#a86f00","stroke-dasharray":"5 3"});
+  element("text",{x:px(z[0]),y:py(z[3])-40,"font-size":12},svg,"작업자 우선 교차 구역");
+}
+for(const zone of scenario.zones??[]){
+  const b=zone.bounds_m,width=(b[2]-b[0])*scale,height=(b[3]-b[1])*scale;
+  const g=element("g",{transform:"translate("+px(b[0])+" "+py(b[3])+")","data-zone-id":zone.id});
+  art.draw(g,zone,width,height,{physicalWidth:b[2]-b[0],physicalHeight:b[3]-b[1]});
+}
+for(const obj of scenario.objects??[]){
+  const b=obj.bounds_m,width=(b[2]-b[0])*scale,height=(b[3]-b[1])*scale;
+  const g=element("g",{transform:"translate("+px(b[0])+" "+py(b[3])+")","data-object-id":obj.id});
+  art.draw(g,obj,width,height,{physicalWidth:b[2]-b[0],physicalHeight:b[3]-b[1]});
+}
+for(const span of document.querySelectorAll("[data-legend]")){
+  const kind=span.dataset.legend;
+  span.hidden=!scenario.agents.some(a=>a.kind===kind);
+  if(!span.hidden)span.prepend(art.icon(kind));
+}
+const nodes=new Map(), tracks=new Map(),pathNodes=[];
+for(const agent of scenario.agents){
+  const color={forklift:"#f4511e",worker:"#1565c0",truck:"#7554a3",agv:"#13806b"}[agent.kind];
+  pathNodes.push(element("polyline",{points:(data.routes[agent.id]??agent.waypoints_m).map(p=>px(p[0])+","+py(p[1])).join(" "),fill:"none",stroke:color,"stroke-dasharray":"6 6",opacity:.5}));
+  const plan=data.motion_plans[agent.id];
+  if(plan&&plan.stop_time_s!==null){
+    const a=agent.waypoints_m[0], b=agent.waypoints_m.at(-1);
+    const length=Math.hypot(b[0]-a[0],b[1]-a[1]), ux=(b[0]-a[0])/length, uy=(b[1]-a[1])/length;
+    const cx=a[0]+ux*(plan.stop_distance_m+agent.length_m/2), cy=a[1]+uy*(plan.stop_distance_m+agent.length_m/2);
+    const half=agent.width_m;
+    element("line",{x1:px(cx-uy*half),y1:py(cy+ux*half),x2:px(cx+uy*half),y2:py(cy-ux*half),stroke:"#d43919","stroke-width":4});
+    element("text",{x:px(cx)-8,y:py(cy)+half*scale+20,"font-size":12,fill:"#a6310e"},svg,"정지선");
+  }
+  const g=element("g",{"data-agent-id":agent.id,tabindex:0,role:"button","aria-label":agent.id+" 이동 조건 보기",style:"cursor:pointer"});
+  function selectAgent(){
+    const result=data.summary.agents.find(a=>a.agent_id===agent.id);
+    $("focus-agent").value=agent.id;
+    $("selected-agent").textContent=agent.id+" · "+agent.kind+" | 출발 "+agent.waypoints_m[0].join(", ")+" → 목적지 "+agent.waypoints_m.at(-1).join(", ")+" | 설정 속도 "+(agent.speed_mps*3.6).toFixed(1)+" km/h | 이동거리 "+result.travel_distance_m.toFixed(1)+" m | "+(result.completed?"완료":"미완료");
+    draw();
+  }
+  g.addEventListener("click",selectAgent);
+  g.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();selectAgent();}});
+  if(agent.front_overhang_m||agent.rear_overhang_m||agent.load_width_m>agent.width_m){
+    const rear=agent.length_m/2+(agent.rear_overhang_m??0),front=agent.length_m/2+(agent.front_overhang_m??0),width=Math.max(agent.width_m,agent.load_width_m??0);
+    element("rect",{x:-rear*scale,y:-width*scale/2,width:(rear+front)*scale,height:width*scale,fill:"#ff851222",stroke:"#c86a20","stroke-dasharray":"4 3","pointer-events":"none"},g);
+  }
+  element("rect",{x:-agent.length_m*scale/2,y:-agent.width_m*scale/2,width:agent.length_m*scale,height:agent.width_m*scale,fill:"transparent"},g);
+  const picture=element("g",{transform:"translate("+(-agent.length_m*scale/2)+" "+(-agent.width_m*scale/2)+")"},g);
+  art.draw(picture,agent,agent.length_m*scale,agent.width_m*scale,{physicalWidth:agent.length_m,physicalHeight:agent.width_m});
+  const label=element("text",{"font-size":12,"font-weight":700,fill:"#37474f","text-anchor":"middle","pointer-events":"none"},svg,art.displayId(agent));
+  nodes.set(agent.id,{g,label});
+  tracks.set(agent.id,data.trajectories.filter(r=>r.agent_id===agent.id));
+}
+const heatNodes=[];
+const heatMaximum=Math.max(0.001,...data.heatmap.map(c=>c.pair_exposure_s));
+for(const cell of data.heatmap){
+  heatNodes.push(element("rect",{x:px(cell.x_m),y:py(cell.y_m+cell.size_m),width:cell.size_m*scale,height:cell.size_m*scale,fill:"#f14b25",opacity:.15+.5*cell.pair_exposure_s/heatMaximum,"pointer-events":"none"}));
+}
+const marker=element("circle",{r:16,fill:"none",stroke:"#df3c17","stroke-width":3,display:"none"});
+$("scenario-name").textContent=scenario.scenario_id+" · "+scenario.width_m+" × "+scenario.height_m+" m";
+$("seek").max=duration;
+$("completion").textContent=data.summary.completed_count+" / "+data.summary.incomplete_count+"개";
+$("event-count").textContent=data.summary.near_event_count+"건";
+$("exposure").textContent=data.summary.pair_exposure_s.toFixed(2)+"초";
+$("stop-yield").textContent=(data.summary.stop_count??0)+" / "+(data.summary.yield_count??0)+"회";
+$("waiting").textContent=(data.summary.total_waiting_time_s??0).toFixed(2)+"초";
+for(const warning of data.summary.layout_warnings??[]){const li=document.createElement("li");li.textContent=warning.message;$("layout-warnings").appendChild(li);}
+const activeState=s=>!["not_started","queued"].includes(s);
+const states={queued:"출발 공간 대기",moving:"이동 중",decelerating:"감속 중",waiting:"정지·양보 대기",accelerating:"재가속 중",not_started:"출발 전",completed:"도착·목적지 정지"};
+$("model-note").textContent=data.summary.engine==="mesa"?
+(scenario.interaction_mode==="observe"?"사건 표시·속도 유지 모드 · 주체끼리 겹쳐도 이동합니다. ":"자동 회피 모드 · 정체 시 대기할 수 있습니다. ")+"Mesa 경로 이동 모델 · 직사각형 점유와 회전 공간을 검사합니다. 후륜 조향·최소 회전반경·물리적 제동은 미검증입니다. 미완료 객체는 정체 가능성을 확인하세요. 현실 사고 확률이 아닙니다.":
+"직선 교차로 모델 · 규칙 적용안은 작업자 선통과 후 재출발합니다. 시야·반응시간 모델은 없습니다. 현실 사고 확률이 아닙니다.";
+const stateLabels=new Map();
+for(const a of scenario.agents){const li=document.createElement("li");$("agent-status").appendChild(li);stateLabels.set(a.id,li);}
+function lowerIndex(rows,time){
+  let lo=0,hi=rows.length-1;
+  while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(rows[mid].time_s<=time)lo=mid;else hi=mid-1;}
+  return lo;
+}
+function frameAt(rows,time){
+  const i=lowerIndex(rows,time),a=rows[i],b=rows[Math.min(i+1,rows.length-1)];
+  const fraction=b.time_s>a.time_s?(time-a.time_s)/(b.time_s-a.time_s):0;
+  return {...a,x_m:a.x_m+(b.x_m-a.x_m)*fraction,y_m:a.y_m+(b.y_m-a.y_m)*fraction,speed_mps:a.speed_mps+(b.speed_mps-a.speed_mps)*fraction};
+}
+const sampleTracks=new Map();
+for(const sample of data.samples){
+  const key=JSON.stringify([sample.agent_a_id,sample.agent_b_id]);
+  if(!sampleTracks.has(key))sampleTracks.set(key,[]);
+  sampleTracks.get(key).push(sample);
+}
+let time=0,playing=false,last=null;
+for(const agent of scenario.agents)$("focus-agent").add(new Option(art.displayId(agent),agent.id));
+$("focus-agent").value=(scenario.agents.find(a=>a.kind==="worker"&&a.start_time_s===0)??scenario.agents[0]).id;
+function setFollowing(value){
+  following=value;$("map-focus").setAttribute("aria-pressed",String(value));
+  $("map-focus").textContent=value?"추적 중 · 해제":"선택 개체 따라보기";
+}
+$("map-focus").addEventListener("click",()=>{
+  if(following){setFollowing(false);return;}
+  const agent=scenario.agents.find(a=>a.id===$("focus-agent").value);
+  const state=frameAt(tracks.get(agent.id),time);
+  const size=Math.max(agent.length_m+2*Math.max(agent.front_overhang_m??0,agent.rear_overhang_m??0),agent.width_m,agent.load_width_m??0)*scale;
+  if($("map-pan").getAttribute("aria-pressed")==="true")camera.toggleHand();
+  setFollowing(true);camera.focus({x:px(state.x_m)-size/2,y:py(state.y_m)-size/2,width:size,height:size});draw();
+});
+$("focus-agent").addEventListener("change",draw);
+svg.addEventListener("keydown",event=>{if(event.key==="0"||event.key==="Escape")setFollowing(false);});
+
+function draw(){
+  if(following){
+    const state=frameAt(tracks.get($("focus-agent").value),time);
+    camera.centerOn({x:px(state.x_m),y:py(state.y_m)});
+  }
+  $("seek").value=time;$("clock").textContent=time.toFixed(2)+" / "+duration.toFixed(2)+" 초";
+  for(const a of scenario.agents){
+    const state=frameAt(tracks.get(a.id),time),n=nodes.get(a.id),visible=activeState(state.state);
+    n.g.setAttribute("display",visible?"inline":"none");n.label.setAttribute("display",visible?"inline":"none");
+    n.g.setAttribute("transform","translate("+px(state.x_m)+" "+py(state.y_m)+") rotate("+(-state.heading_rad*180/Math.PI)+")");
+    n.label.setAttribute("x",px(state.x_m));n.label.setAttribute("y",py(state.y_m)-a.width_m*scale/2-12);
+    stateLabels.get(a.id).textContent=a.id+" · "+states[state.state]+" · "+state.speed_mps.toFixed(2)+" m/s";
+  }
+  const active=data.events.find(e=>time>=e.start_time_s&&time<e.end_time_s);
+  marker.setAttribute("display",active&&$("show-risk").checked?"inline":"none");
+  if(active){marker.setAttribute("cx",px(active.location_x_m));marker.setAttribute("cy",py(active.location_y_m));}
+  const distances=[];
+  for(const samples of sampleTracks.values()){
+    const pair=samples[0];
+    if([pair.agent_a_id,pair.agent_b_id].every(id=>activeState(frameAt(tracks.get(id),time).state))){
+      const sample=samples[lowerIndex(samples,time)];
+      if(sample.time_s<=time)distances.push(sample.clearance_m);
+    }
+  }
+  const value=distances.length?Math.min(...distances):null;
+  $("clearance").textContent=value===null?"—":value.toFixed(2)+" m";
+  $("status").className=active?"near":"";
+  $("status").textContent=active?"근접 사건 "+active.event_id:(value!==null&&value<scenario.near_distance_m?"근접 기준 이내 (표본 기준)":"진행 중인 근접 사건 없음");
+}
+function setPlaying(value){playing=value;last=null;$("play").textContent=value?"일시정지":"재생";}
+$("play").addEventListener("click",()=>{if(!playing&&time>=duration)time=0;setPlaying(!playing);draw();});
+$("reset").addEventListener("click",()=>{setPlaying(false);time=0;draw();});
+$("seek").addEventListener("input",()=>{time=Number($("seek").value);last=null;draw();});
+for(const event of data.events){
+  const button=document.createElement("button");button.type="button";
+  button.textContent=event.event_id+" · "+event.start_time_s.toFixed(2)+"–"+event.end_time_s.toFixed(2)+"초 · "+event.agent_a_id+" / "+event.agent_b_id;
+  button.addEventListener("click",()=>{setPlaying(false);time=event.closest_time_s;draw();});
+  $("events").appendChild(button);
+}
+if(!data.events.length)$("events").textContent="설정한 기준에 해당하는 사건이 없습니다.";
+for(const agent of scenario.agents){
+  let previous=null;
+  for(const row of tracks.get(agent.id)){
+    if(row.state!==previous&&["decelerating","waiting","accelerating","queued"].includes(row.state)&&$("actions").children.length<100){
+      const button=document.createElement("button");button.type="button";
+      button.dataset.state=row.state;
+      button.textContent=agent.id+" · "+states[row.state]+" · "+row.time_s.toFixed(2)+"초";
+      button.addEventListener("click",()=>{setPlaying(false);time=row.time_s;draw();});
+      $("actions").appendChild(button);
+    }
+    previous=row.state;
+  }
+}
+if(!$("actions").children.length)$("actions").textContent="이 조건에는 감속·대기·재가속 규칙이 없습니다.";
+$("show-risk").addEventListener("change",()=>{for(const n of heatNodes)n.setAttribute("display",$("show-risk").checked?"inline":"none");draw();});
+$("show-paths").addEventListener("change",()=>{for(const p of pathNodes)p.setAttribute("display",$("show-paths").checked?"inline":"none");});
+function tick(now){
+  if(playing&&last!==null){time=Math.min(duration,time+(now-last)/1000*Number($("rate").value));if(time>=duration)setPlaying(false);draw();}
+  last=now;requestAnimationFrame(tick);
+}
+draw();requestAnimationFrame(tick);
+</script>
+</body>
+</html>

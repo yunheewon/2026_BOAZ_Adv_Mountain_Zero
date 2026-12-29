@@ -1,0 +1,279 @@
+{
+  "schema_version": "0.2",
+  "scenario_id": "warehouse_mesa",
+  "simulation": {
+    "backend": "mesa",
+    "duration_s": 160,
+    "dt_s": 0.1,
+    "seed": 42,
+    "safety_margin_m": 0.2,
+    "pedestrian_priority": true
+  },
+  "layout": {
+    "width_m": 60,
+    "height_m": 40,
+    "grid_m": 1,
+    "objects": [
+      {
+        "id": "R1",
+        "kind": "rack",
+        "bounds_m": [
+          8,
+          25,
+          24,
+          29
+        ],
+        "height_m": 3
+      },
+      {
+        "id": "R2",
+        "kind": "rack",
+        "bounds_m": [
+          36,
+          25,
+          52,
+          29
+        ],
+        "height_m": 3
+      },
+      {
+        "id": "R3",
+        "kind": "rack",
+        "bounds_m": [
+          8,
+          11,
+          24,
+          15
+        ],
+        "height_m": 3
+      },
+      {
+        "id": "R4",
+        "kind": "rack",
+        "bounds_m": [
+          36,
+          11,
+          52,
+          15
+        ],
+        "height_m": 3
+      },
+      {
+        "id": "P1",
+        "kind": "pallet",
+        "bounds_m": [
+          2,
+          30,
+          5,
+          33
+        ],
+        "height_m": 1
+      },
+      {
+        "id": "C1",
+        "kind": "column",
+        "bounds_m": [
+          18,
+          32,
+          19,
+          33
+        ],
+        "height_m": 4
+      },
+      {
+        "id": "WS1",
+        "kind": "workstation",
+        "bounds_m": [
+          54,
+          28,
+          58,
+          31
+        ],
+        "height_m": 1.5
+      },
+      {
+        "id": "CV1",
+        "kind": "conveyor",
+        "bounds_m": [
+          42,
+          3,
+          50,
+          5
+        ],
+        "height_m": 1
+      },
+      {
+        "id": "WALL1",
+        "kind": "wall",
+        "bounds_m": [
+          1,
+          38,
+          12,
+          39
+        ],
+        "height_m": 4
+      },
+      {
+        "id": "D1",
+        "kind": "door",
+        "bounds_m": [
+          58,
+          18,
+          59,
+          22
+        ],
+        "height_m": 2.5,
+        "open": true
+      }
+    ],
+    "zones": [
+      {
+        "id": "VL1",
+        "kind": "vehicle_lane",
+        "bounds_m": [
+          1,
+          18,
+          59,
+          22
+        ]
+      },
+      {
+        "id": "PW1",
+        "kind": "pedestrian_zone",
+        "bounds_m": [
+          28,
+          1,
+          32,
+          39
+        ]
+      },
+      {
+        "id": "X1",
+        "kind": "crossing",
+        "bounds_m": [
+          22,
+          14,
+          38,
+          26
+        ]
+      },
+      {
+        "id": "NO1",
+        "kind": "restricted",
+        "bounds_m": [
+          53,
+          33,
+          58,
+          37
+        ]
+      },
+      {
+        "id": "SLOW1",
+        "kind": "speed_limit",
+        "bounds_m": [
+          16,
+          17,
+          24,
+          23
+        ],
+        "speed_mps": 0.8
+      }
+    ]
+  },
+  "agents": [
+    {
+      "id": "F1",
+      "kind": "forklift",
+      "length_m": 3,
+      "width_m": 1.2,
+      "speed_mps": 2,
+      "start_time_s": 0,
+      "waypoints_m": [
+        [
+          4,
+          20
+        ],
+        [
+          56,
+          20
+        ]
+      ]
+    },
+    {
+      "id": "W1",
+      "kind": "worker",
+      "length_m": 0.5,
+      "width_m": 0.5,
+      "speed_mps": 1.2,
+      "start_time_s": 10,
+      "waypoints_m": [
+        [
+          30,
+          4
+        ],
+        [
+          30,
+          36
+        ]
+      ]
+    },
+    {
+      "id": "T1",
+      "kind": "truck",
+      "length_m": 4,
+      "width_m": 1.6,
+      "speed_mps": 1.5,
+      "start_time_s": 5,
+      "waypoints_m": [
+        [
+          4,
+          7
+        ],
+        [
+          56,
+          8
+        ]
+      ]
+    },
+    {
+      "id": "A1",
+      "kind": "agv",
+      "length_m": 1,
+      "width_m": 0.8,
+      "speed_mps": 1.4,
+      "start_time_s": 60,
+      "waypoints_m": [
+        [
+          56,
+          32
+        ],
+        [
+          4,
+          36
+        ]
+      ]
+    },
+    {
+      "id": "W2",
+      "kind": "worker",
+      "length_m": 0.5,
+      "width_m": 0.5,
+      "speed_mps": 1.2,
+      "start_time_s": 0,
+      "waypoints_m": [
+        [
+          4,
+          35
+        ],
+        [
+          22,
+          35
+        ]
+      ]
+    }
+  ],
+  "analysis": {
+    "near_distance_m": 1,
+    "min_event_duration_s": 0.3
+  }
+}

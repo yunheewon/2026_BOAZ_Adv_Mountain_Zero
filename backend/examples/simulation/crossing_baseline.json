@@ -1,0 +1,11 @@
+{
+  "schema_version": "0.1",
+  "scenario_id": "crossing_baseline",
+  "simulation": {"duration_s": 30.0, "dt_s": 0.1, "seed": 42},
+  "layout": {"width_m": 20.0, "height_m": 20.0, "obstacles": []},
+  "agents": [
+    {"id": "F1", "kind": "forklift", "length_m": 3.0, "width_m": 1.2, "speed_mps": 2.0, "start_time_s": 0.0, "waypoints_m": [[2.0, 10.0], [18.0, 10.0]]},
+    {"id": "W1", "kind": "worker", "length_m": 0.5, "width_m": 0.5, "speed_mps": 1.2, "start_time_s": 0.0, "waypoints_m": [[10.0, 4.9], [10.0, 18.0]]}
+  ],
+  "analysis": {"near_distance_m": 1.0, "min_event_duration_s": 0.3}
+}

@@ -1,0 +1,105 @@
+/* ---------- 실시간 재생 영역: 2D 배치도 + 도구 줄 + 재생 바 ---------- */
+.live__stage {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #f7f9fc;
+  box-shadow: var(--sim-shadow);
+}
+
+.live__tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 64px 0 14px;
+  color: var(--fs-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.live__tools select,
+.live__tools button {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--fs-white);
+  box-shadow: var(--sim-shadow-sm);
+  color: var(--fs-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.live__tools button.is-on { color: var(--fs-accent); }
+.live__tools span { margin-left: 4px; font-variant-numeric: tabular-nums; }
+
+.live__stage .sim__camera { top: 10px; right: 12px; z-index: 3; }
+
+.live__scene { flex: 1; min-height: 0; margin: 0 14px; border-radius: 10px; }
+.live__playback { padding: 10px 14px 12px; }
+
+/* ---------- 이동 주체 레이어 (LiveMap) ---------- */
+.live-map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: none;
+  background-color: #fff;
+  background-image: linear-gradient(#edf2f7 1px, transparent 1px), linear-gradient(90deg, #edf2f7 1px, transparent 1px);
+}
+
+.live-route { position: absolute; inset: 0; z-index: 5; width: 100%; height: 100%; }
+.live-mover { position: absolute; inset: 0; z-index: 6; }
+.live-mover .lel__tag,
+.live-mover .lel__name-text { display: none; }
+
+.live-name {
+  position: absolute;
+  z-index: 8;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 4px rgba(20, 40, 80, 0.14);
+  color: #182332;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+  transform: translate(-50%, -110%);
+}
+
+.live-name.active { background: var(--fs-accent); color: var(--fs-white); }
+
+/* ---------- 속도 변경 시험 ---------- */
+.live__test { padding-bottom: 12px; }
+
+.live__speed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 4px 10px;
+  color: #3b4758;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.live__speed input {
+  width: 64px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--fs-white);
+  box-shadow: var(--sim-shadow-sm);
+  font: inherit;
+}
+
+.live__speed .fs-btn { margin-left: auto; }
+.live__test .sim__changes { margin-bottom: 10px; }
+.live__switch { margin-left: 4px; }
+.live__note { margin: 0 4px; color: var(--fs-muted); font-size: 12.5px; line-height: 1.55; }
+.live__error { margin: 0 4px 8px; color: #b4431c; font-size: 12.5px; }

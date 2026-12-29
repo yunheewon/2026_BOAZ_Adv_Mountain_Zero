@@ -1,0 +1,24 @@
+const assert=require("node:assert/strict");
+const {chromium}=require(process.env.FORKSIGHT_PLAYWRIGHT||"playwright");
+const scene={schema_version:"0.2",scenario_id:"follow_demo",simulation:{duration_s:12,dt_s:.1,seed:42,interaction_mode:"observe"},layout:{width_m:20,height_m:20,grid_m:1,objects:[],zones:[]},agents:[{id:"F1",kind:"forklift",length_m:1,width_m:.8,speed_mps:2,route_mode:"manual",waypoints_m:[[2,10],[18,10]]},{id:"W1",kind:"worker",length_m:.5,width_m:.5,speed_mps:2,route_mode:"manual",waypoints_m:[[10,2],[10,18]]}],analysis:{near_distance_m:1,min_event_duration_s:.3}};
+(async()=>{const browser=await chromium.launch({channel:"msedge",headless:true});try{
+ const page=await browser.newPage({viewport:{width:1440,height:1050}}),errors=[];page.on("pageerror",e=>errors.push(e.message));
+ await page.goto((process.env.FORKSIGHT_EDITOR_URL||"http://127.0.0.1:8010")+"/editor/");
+ await page.locator("#world-fields details").evaluate(el=>el.open=true);
+ const avoidance=page.getByLabel("주체 간 자동 회피",{exact:true}),priority=page.getByLabel("작업자 우선",{exact:true});
+ assert.equal(await avoidance.isChecked(),false);assert.equal(await priority.isDisabled(),true);
+ await avoidance.check();assert.equal(await priority.isEnabled(),true);await avoidance.uncheck();assert.equal(await priority.isDisabled(),true);
+ await page.locator("#file").setInputFiles({name:"follow.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(scene))});
+ const response=page.waitForResponse(r=>r.url().endsWith("/run"));await page.locator("#run").click();const result=await(await response).json();assert.equal(result.summary.completed_count,2);assert.ok(result.summary.near_event_count>0);assert.equal(result.summary.total_waiting_time_s,0);
+ const frame=page.frameLocator("#replay");await frame.locator("#map-focus").waitFor();
+ const seek=async t=>{await frame.locator("#seek").evaluate((el,t)=>{el.value=t;el.dispatchEvent(new Event("input",{bubbles:true}));},t);};
+ const centered=async()=>{const diff=await frame.locator("#map").evaluate(svg=>{const id=document.getElementById("focus-agent").value,node=svg.querySelector('[data-agent-id="'+id+'"]'),m=node.transform.baseVal.consolidate().matrix,v=svg.viewBox.baseVal;return Math.hypot(m.e-(v.x+v.width/2),m.f-(v.y+v.height/2));});assert.ok(diff<0.01,"selected agent remains at the view center: "+diff);};
+ await frame.locator("#focus-agent").selectOption("F1");await seek(1);await frame.locator("#map-focus").click();await centered();
+ const first=await frame.locator("#map").getAttribute("viewBox");await seek(3);await centered();assert.notEqual(await frame.locator("#map").getAttribute("viewBox"),first);
+ const before=await frame.locator("#map").getAttribute("viewBox");await frame.locator("#play").click();await page.waitForTimeout(350);await frame.locator("#play").click();await centered();assert.notEqual(await frame.locator("#map").getAttribute("viewBox"),before);
+ const clock=await frame.locator("#clock").textContent();await frame.locator("#focus-agent").selectOption("W1");await centered();assert.equal(await frame.locator("#clock").textContent(),clock);
+ await frame.locator("#map-out").click();const zoom=await frame.locator("#map-zoom").textContent();await seek(5);await centered();assert.equal(await frame.locator("#map-zoom").textContent(),zoom);
+ await frame.locator("#map-fit").click();assert.equal(await frame.locator("#map-focus").getAttribute("aria-pressed"),"false");const whole=await frame.locator("#map").getAttribute("viewBox");await seek(6);assert.equal(await frame.locator("#map").getAttribute("viewBox"),whole);
+ await frame.locator("#map-focus").click();await frame.locator("#map").focus();const box=await frame.locator("#map").boundingBox();await page.keyboard.down("Space");await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.mouse.move(box.x+box.width/2+30,box.y+box.height/2+20,{steps:3});await page.mouse.up();await page.keyboard.up("Space");assert.equal(await frame.locator("#map-focus").getAttribute("aria-pressed"),"false");
+ assert.deepEqual(errors,[]);console.log("PASS: observation crossing continues with event markers, camera follows playback/seek/target changes at preserved zoom, fit and manual pan release tracking.");
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

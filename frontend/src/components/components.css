@@ -1,0 +1,334 @@
+/* ---------- Button (Figma Component / Button · Primary / Outline) ---------- */
+.fs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 20px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  filter: drop-shadow(var(--fs-shadow-button));
+  transition: background-color 0.12s, border-color 0.12s, opacity 0.12s;
+}
+
+.fs-btn--sm { height: 29px; padding: 0 14px; }
+.fs-btn--md { height: 34px; }
+.fs-btn--lg { height: 38px; padding: 0 24px; }
+
+.fs-btn--primary {
+  background: var(--fs-accent);
+  color: var(--fs-white);
+}
+
+.fs-btn--primary:hover:not(:disabled) { background: #1a50bb; }
+
+.fs-btn--outline {
+  background: var(--fs-white);
+  border-color: var(--fs-outline-border);
+  color: var(--fs-text);
+}
+
+.fs-btn--outline:hover:not(:disabled) { border-color: var(--fs-accent); }
+.fs-btn--outline.is-on { background: var(--fs-accent-light); border-color: var(--fs-accent); color: var(--fs-stage-selected-text); }
+
+.fs-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ---------- Global navigation (64px) — 모든 화면 공통 (홈 화면 시안 기준) ---------- */
+.fs-topbar {
+  --fs-topbar-blue: var(--fs-accent);
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  height: 64px;
+  padding: 0 calc(max(24px, (100% - 1544px) / 2) + 40px);
+  background: var(--fs-white);
+  border-bottom: 1px solid #e3e8ef;
+  box-shadow: 0 2px 10px rgba(20, 40, 80, 0.07);
+}
+
+.fs-topbar__brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-right: 44px;
+  color: var(--fs-text);
+  text-decoration: none;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.fs-topbar__logo { display: block; width: auto; height: 28px; }
+
+.fs-topbar__divider { display: none; }
+
+.fs-topbar__nav {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+}
+
+.fs-topbar__link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 64px;
+  padding: 0 12px;
+  color: #1a2232;
+  text-decoration: none;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.fs-topbar__link:hover,
+.fs-topbar__link.is-active { color: var(--fs-topbar-blue); }
+
+.fs-topbar__link.is-active::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 6px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--fs-topbar-blue);
+}
+
+.fs-topbar__right {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+
+.fs-topbar__util {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 18px 0 16px;
+  border: 1px solid #dfe4ec;
+  border-radius: 999px;
+  background: none;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.fs-topbar__util:hover { background: #f6f8fb; }
+.fs-topbar__caret { display: none; }
+
+@media (max-width: 900px) {
+  .fs-topbar { padding: 0 20px; }
+  .fs-topbar__brand { margin-right: 16px; }
+  .fs-topbar__nav { gap: 4px; }
+}
+
+
+/* 드롭다운 화살표 (Figma chevron 아이콘) */
+.fs-caret {
+  flex: none;
+  opacity: 0.75;
+}
+
+/* ---------- Worksite stage navigation (60px) ---------- */
+.fs-stagebar {
+  display: flex;
+  align-items: center;
+  height: 60px;
+  padding-left: 11px; /* 테두리 1px 포함 12px → 배치 화면 레이아웃 요소 패널 왼쪽 끝과 맞춤 */
+  background: var(--fs-stage-bg);
+  border: 1px solid var(--fs-stage-border);
+}
+
+.fs-stagebar--inset { padding-left: 10px; }
+
+.fs-stagebar__selector {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 210px;
+  height: 42px;
+  padding: 0 13px;
+  border: 1px solid #cbddf0;
+  border-radius: 8px;
+  background: var(--fs-white);
+  box-shadow: 0 2px 5px rgba(41, 82, 148, 0.06);
+  color: #17243c;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.fs-stagebar__selector span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fs-stagebar__divider {
+  width: 1px;
+  height: 28px;
+  margin-left: 18px;
+  background: #c5d6e9;
+}
+
+/* 단계 버튼은 같은 너비·같은 간격 (Figma는 간격이 39/31/11/25px로 들쭉날쭉) */
+.fs-stagebar__stages {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 22px;
+}
+
+.fs-stagebar__stage {
+  height: 40px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: #1a2945;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.fs-stagebar__stage:hover:not(:disabled):not(.is-active) { background: #eef7fd; }
+.fs-stagebar__stage:disabled { color: #a3b0c0; cursor: not-allowed; }
+
+.fs-stagebar__stage { width: 108px; }
+
+.fs-stagebar__stage.is-active {
+  background: var(--fs-nav-selected-bg);
+  color: var(--fs-stage-selected-text);
+}
+
+/* ---------- Menu ---------- */
+.fs-menu { position: relative; }
+
+.fs-menu__panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  z-index: 60;
+  min-width: 100%;
+  padding: 6px;
+  background: var(--fs-white);
+  border: 1px solid var(--fs-border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(33, 62, 110, 0.12);
+}
+
+.fs-menu__panel--left { left: 0; }
+.fs-menu__panel--right { right: 0; min-width: 160px; }
+
+.fs-menu__item {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.fs-menu__item:hover:not(:disabled) { background: var(--fs-accent-light); }
+.fs-menu__item.is-selected { color: var(--fs-accent); font-weight: 500; }
+.fs-menu__item:disabled { color: #a3b0c0; cursor: not-allowed; }
+
+.fs-menu__footer {
+  margin-top: 4px;
+  padding: 8px 10px 4px;
+  border-top: 1px solid var(--fs-border);
+}
+
+.fs-menu__note { color: var(--fs-muted); font-size: 12px; }
+.fs-menu__link { color: var(--fs-accent); font-size: 13px; text-decoration: none; }
+
+/* ---------- Page header ---------- */
+.fs-pagehead {
+  display: flex;
+  align-items: center;
+  height: 34px;
+  margin: 12px 28px 22px;
+}
+
+.fs-pagehead__title {
+  width: 167px;
+  font-size: 17px;
+  font-weight: 600;
+  flex: none;
+}
+
+.fs-pagehead__subtitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--fs-muted);
+  font-size: 13px;
+  white-space: pre;
+}
+
+.fs-pagehead__actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* ---------- Modal ---------- */
+.fs-modal {
+  position: fixed;
+  inset: 64px 0 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding-bottom: 64px;
+  background: rgba(248, 250, 253, 0.72);
+}
+
+.fs-modal__dialog {
+  position: relative;
+  background: var(--fs-white);
+  border: 1px solid var(--fs-border);
+  border-radius: 10px;
+  box-shadow: 0 16px 40px rgba(33, 62, 110, 0.12);
+}
+
+.fs-dialog-title {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.fs-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* ---------- Card ---------- */
+.fs-card {
+  position: relative;
+  background: var(--fs-white);
+  border: 1px solid var(--fs-border);
+  border-radius: 12px;
+  box-shadow: var(--fs-shadow-card);
+}
+
+.fs-card__title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.fs-empty {
+  display: grid;
+  place-items: center;
+  gap: 12px;
+  padding: 80px 0;
+  color: var(--fs-muted);
+  font-size: 14px;
+  text-align: center;
+}
