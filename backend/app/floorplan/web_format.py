@@ -144,5 +144,7 @@ def to_web(layout: dict, grid_m: float = 1.0) -> dict:
     scale = (meta.get("scale") or {}).get("method")
     plan = {"fileName": meta.get("source_file") or meta.get("name", ""),
             "widthM": width_m, "heightM": height_m, "gridM": grid_m, "rotation": 0,
-            "scaleAssumed": scale == "assumed_wall"}
+            # scaleSource: dimension_text(도면 치수를 읽음) / object_size(선반 크기로 어림) / assumed_wall(벽 두께로 어림)
+            #              / building_width·px_per_m·two_point (사용자가 알려 줌)
+            "scaleAssumed": scale in ("assumed_wall", "object_size"), "scaleSource": scale}
     return {"plan": plan, "elements": elements}

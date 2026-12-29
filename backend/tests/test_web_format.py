@@ -137,14 +137,18 @@ def test_api_returns_web_elements():
     assert r.status_code == 200
     body = r.json()
     assert body["plan"] == {"fileName": "plan_A.png", "widthM": 40.0, "heightM": 25.0,
-                            "gridM": 1.0, "rotation": 0, "scaleAssumed": False}
+                            "gridM": 1.0, "rotation": 0, "scaleAssumed": False,
+                            "scaleSource": "building_width"}
     assert sum(el["type"] == "shelf" for el in body["elements"]) == 6
     assert len(body["layout"]["objects"]) == 12
 
 
-def test_api_marks_assumed_scale():
+def test_api_marks_assumed_scale(monkeypatch):
+    from app.floorplan import autoscale
+    monkeypatch.setattr(autoscale, "ocr_available", lambda: False)   # 치수 글자를 못 읽는 환경을 흉내 낸다
     with open(FIX / "plan_A.png", "rb") as f:
         r = client.post("/api/v1/floorplans", files={"file": ("plan_A.png", f, "image/png")},
                         data={"with_overlay": "false", "detector": "rule_based"})
     assert r.status_code == 200
     assert r.json()["plan"]["scaleAssumed"] is True
+    assert r.json()["plan"]["scaleSource"] == "assumed_wall"

@@ -12,6 +12,13 @@ import './plan.css'
 
 const fmt = (n: number) => n.toFixed(1)
 
+/** 서버가 크기를 어떻게 정했는지에 따른 안내 문구 */
+const SCALE_NOTES: Record<string, string> = {
+  dimension_text: '도면에 적힌 치수를 읽어 크기를 맞췄습니다. 다르면 가로 길이를 고치고 다시 인식하세요.',
+  object_size: '치수를 읽지 못해 선반 크기로 어림했습니다. 실제 가로 길이를 넣고 다시 인식하면 더 정확합니다.',
+  assumed_wall: '처음 크기는 어림값입니다. 실제 가로 길이를 넣고 다시 인식하면 더 정확합니다.',
+}
+
 /** Figma "03a / 업로드 도면 확인" */
 export function PlanCheckPage({ workspace }: { workspace: Workspace }) {
   const { updateWorkspace } = useAppState()
@@ -111,7 +118,7 @@ export function PlanCheckPage({ workspace }: { workspace: Workspace }) {
                 {recognizing ? '인식 중…' : '이 가로 길이로 다시 인식'}
               </Button>
               <p className="plan__hint">
-                {recognizeNote ?? '처음 크기는 어림값입니다. 실제 가로 길이를 넣고 다시 인식하면 더 정확합니다.'}
+                {recognizeNote ?? SCALE_NOTES[plan.scaleSource ?? ''] ?? SCALE_NOTES.assumed_wall}
               </p>
             </div>
           )}

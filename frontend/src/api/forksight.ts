@@ -28,7 +28,7 @@ export async function uploadFloorPlan(
   file: File,
   options: { widthM?: number } = {},
 ): Promise<{ plan: FloorPlan; elements: LayoutElement[] }> {
-  // 가로 길이(widthM)를 보내지 않으면 서버가 벽 두께로 크기를 어림한다 → "도면 확인" 화면에서 고친다
+  // 가로 길이(widthM)를 보내지 않으면 서버가 도면의 치수 글자를 읽거나 선반 크기로 어림해서 크기를 정한다
   const body = new FormData()
   body.append('file', file)
   body.append('with_overlay', 'false')
@@ -43,7 +43,7 @@ export async function uploadFloorPlan(
   }
   const data: { plan: FloorPlan; elements: LayoutElement[]; preview_png_base64?: string | null } =
     await response.json()
-  const { fileName, widthM, heightM, gridM, rotation } = data.plan
+  const { fileName, widthM, heightM, gridM, rotation, scaleSource } = data.plan
   // 미리보기는 서버가 건물 범위만 잘라 준 그림을 쓴다. 원본에는 여백·치수선·표제란이 있어 요소 위치와 어긋난다
   let previewUrl: string | undefined
   if (data.preview_png_base64) {
@@ -51,7 +51,7 @@ export async function uploadFloorPlan(
     previewUrl = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }))
     uploadedFiles.set(previewUrl, file)
   }
-  return { plan: { fileName, previewUrl, widthM, heightM, gridM, rotation }, elements: data.elements }
+  return { plan: { fileName, previewUrl, widthM, heightM, gridM, rotation, scaleSource }, elements: data.elements }
 }
 
 /** 이 도면을 실제 가로 길이로 다시 인식할 수 있는지 (이번 접속에서 올린 파일만 가능) */

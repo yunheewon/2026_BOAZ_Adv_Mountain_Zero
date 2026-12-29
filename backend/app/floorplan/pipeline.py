@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import autoscale
 from .analysis import analyze_layout
 from .config import P
 from .detectors import get_detector, resolve_detector_name
@@ -67,6 +68,47 @@ def resolve_scale(img: np.ndarray, px_per_m=None, width_m=None, two_point=None,
     return s0["t_px"] / P["assumed_wall_m"], "assumed_wall"
 
 
+def auto_scale(img: np.ndarray, fp: np.ndarray | None, use_yolo: bool,
+               detector_kwargs: dict | None = None) -> tuple[float, str] | None:
+    """사용자가 축척을 주지 않았을 때 도면에서 스스로 정한다. (px/m, 방법) 또는 None.
+
+    dimension_text : 도면에 적힌 치수 숫자를 읽음 (가장 정확)
+    object_size    : 선반의 표준 깊이로 역산 (어림값, ±20% 수준)
+    """
+    try:
+        mask = fp if fp is not None else extract_structure(img, 0.7 * img.shape[1] / 40.0)["fp"]
+    except ValueError:
+        return None
+    ys, xs = np.where(mask)
+    if len(xs) == 0:
+        return None
+    x0, x1, y0, y1 = float(xs.min()), float(xs.max()), float(ys.min()), float(ys.max())
+    width_px, height_px = x1 - x0 + 1, y1 - y0 + 1
+    dims = {}
+    if autoscale.ocr_available():
+        try:
+            dims = autoscale.read_dimensions(img, (x0, y0, x1, y1))
+        except Exception:                             # 글자 인식이 실패해도 도면 인식은 계속한다
+            dims = {}
+    paired = autoscale.paired_scales(dims, width_px, height_px)
+    if len(paired) == 1:                              # 가로·세로 치수가 서로 맞아떨어지는 값이 하나뿐
+        return paired[0], "dimension_text"
+    hint = None
+    if use_yolo:
+        kw = {k: v for k, v in (detector_kwargs or {}).items() if k in ("weights", "device")}
+        hint = autoscale.estimate_from_racks(img, mask, **kw)
+    if paired:                                        # 맞는 짝이 여럿이면 선반 크기에 더 가까운 쪽, 모르면 큰 쪽
+        if hint:
+            return min(paired, key=lambda pm: abs(math.log(pm / hint))), "dimension_text"
+        return paired[0], "dimension_text"
+    pm = autoscale.single_scale(dims, width_px, height_px, hint)
+    if pm:
+        return pm, "dimension_text"
+    if hint:
+        return hint, "object_size"
+    return None
+
+
 def floorplan_to_layout(path: str | Path, px_per_m=None, width_m=None, two_point=None,
                         detector: str = "rule_based", detector_kwargs: dict | None = None,
                         name: str | None = None, outline: str = "auto",
@@ -95,10 +137,16 @@ def floorplan_to_layout(path: str | Path, px_per_m=None, width_m=None, two_point
         outline_used = "model"
         if fp.sum() < 0.03 * fp.size:               # 건물이 도면의 3%도 안 되면 잘못 찾은 것 → 규칙 방식으로
             fp, outline_used = None, "rule"
-    pm, method = resolve_scale(img, px_per_m, width_m, two_point, fp)
+    detector = resolve_detector_name(detector)
+    found = None
+    if not (px_per_m or width_m or two_point):        # 축척을 안 줬으면 도면에서 스스로 찾아본다
+        found = auto_scale(img, fp, detector == "yolo_obb", detector_kwargs)
+    if found:
+        pm, method = found
+    else:
+        pm, method = resolve_scale(img, px_per_m, width_m, two_point, fp)
 
     s = extract_structure(img, pm, fp)
-    detector = resolve_detector_name(detector)
     dets = get_detector(detector, **(detector_kwargs or {})).detect(img, s["object_mask"], pm)
     # 건물 밖에서 찾은 것(표제란·범례·정면도 등)은 버린다. 학습 모델은 도면 전체를 보기 때문에 필요하다.
     fh, fw = s["fp"].shape[:2]

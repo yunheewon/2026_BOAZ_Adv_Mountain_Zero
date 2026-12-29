@@ -75,6 +75,10 @@ def to_layout(det, pm, x0, y0, scale_method, name, source, deskew, M):
         issues.insert(0, {"level": "warning", "code": "SCALE_ASSUMED",
                           "message": f"축척 정보가 없어 외벽 두께를 {P['assumed_wall_m']}m로 가정했습니다. "
                                      f"실제 길이 하나를 입력하면 정확해집니다.", "target_ids": []})
+    if scale_method == "object_size":
+        issues.insert(0, {"level": "warning", "code": "SCALE_ESTIMATED",
+                          "message": "도면에서 치수를 읽지 못해 선반의 표준 크기로 축척을 어림했습니다. "
+                                     "실제 길이 하나를 입력하면 정확해집니다.", "target_ids": []})
     return {
         "schema_version": "0.1",
         "meta": {

@@ -156,7 +156,10 @@ def aisle_network(layout: dict, lab: np.ndarray, r: float, opts: dict):
         door_masks.append(m)
         door_mask |= m
 
-    skel = _prune(skeletonize(free > 0), door_mask > 0, dist, r)
+    open_cells = free > 0
+    open_cells[[0, -1], :] = False                # 가장자리 칸까지 뼈대가 닿으면 skan 이 그래프를 만들다 실패한다
+    open_cells[:, [0, -1]] = False
+    skel = _prune(skeletonize(open_cells), door_mask > 0, dist, r)
     if skel.sum() < 3:
         return [], []
     S = Skeleton(skel)
@@ -305,7 +308,7 @@ def aisle_network(layout: dict, lab: np.ndarray, r: float, opts: dict):
 
 
 def check_issues(layout, lab, r, opts):
-    issues = [i for i in layout.get("issues", []) if i.get("code") in ("SCALE_ASSUMED", "LOW_CONFIDENCE", "DETECTION_NOTE")]
+    issues = [i for i in layout.get("issues", []) if i.get("code") in ("SCALE_ASSUMED", "SCALE_ESTIMATED", "LOW_CONFIDENCE", "DETECTION_NOTE")]
     objs = layout.get("objects", [])
     polys = [object_polygon(o) for o in objs]
     for i in range(len(objs)):
