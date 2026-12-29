@@ -38,13 +38,13 @@ def _ocr():
     return _OCR
 
 
-def read_numbers(image: np.ndarray) -> list[tuple[float, float, int]]:
-    """도면에서 4~6자리 숫자(mm 치수)를 읽는다. 반환: [(중심 x, 중심 y, 값)] (원본 픽셀 좌표).
-    세로로 쓴 치수도 읽으려고 90도 돌린 그림을 한 번 더 본다."""
+def read_text(image: np.ndarray) -> list[tuple[np.ndarray, str, float]]:
+    """도면의 글자를 모두 읽는다. 반환: [(글자 상자 꼭짓점 4개[원본 픽셀], 글자, 확신도)].
+    세로로 쓴 글자도 읽으려고 90도 돌린 그림을 한 번 더 본다. 치수 읽기와 글자 획 걸러내기에 같이 쓴다."""
     if image.ndim == 2:
         image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
-    h, w = image.shape[:2]
-    found: dict[tuple[int, int, int], tuple[float, float, int]] = {}
+    h = image.shape[0]
+    out = []
     for turned in (False, True):
         im = cv2.rotate(image, cv2.ROTATE_90_CLOCKWISE) if turned else image
         long_side = max(im.shape[:2])
@@ -53,26 +53,45 @@ def read_numbers(image: np.ndarray) -> list[tuple[float, float, int]]:
             im = cv2.resize(im, None, fx=k, fy=k, interpolation=cv2.INTER_CUBIC if k > 1 else cv2.INTER_AREA)
         result, _ = _ocr()(im)
         for box, text, conf in result or []:
-            digits = text.replace(",", "").replace(" ", "")
-            if not re.fullmatch(r"\d{4,6}", digits) or float(conf) < 0.6:
-                continue
             pts = np.asarray(box, dtype=float)
             if np.ptp(pts[:, 0]) < np.ptp(pts[:, 1]):          # 이 방향에서 누워 있지 않은 글자는 다른 쪽에서 읽는다
                 continue
-            cx, cy = pts.mean(axis=0) / k
+            pts = pts / k
             if turned:                                         # 돌린 그림의 좌표 → 원본 좌표
-                cx, cy = cy, h - 1 - cx
-            value = int(digits)
-            found[(round(cx / 8), round(cy / 8), value)] = (float(cx), float(cy), value)
+                pts = np.stack([pts[:, 1], h - 1 - pts[:, 0]], axis=1)
+            out.append((pts, str(text), float(conf)))
+    return out
+
+
+def read_numbers(image: np.ndarray, texts: list | None = None) -> list[tuple[float, float, int]]:
+    """도면에서 4~6자리 숫자(mm 치수)를 읽는다. 반환: [(중심 x, 중심 y, 값)] (원본 픽셀 좌표).
+    texts: 이미 읽어 둔 read_text 결과 (없으면 여기서 읽는다)."""
+    found: dict[tuple[int, int, int], tuple[float, float, int]] = {}
+    for pts, text, conf in (texts if texts is not None else read_text(image)):
+        digits = text.replace(",", "").replace(" ", "")
+        if not re.fullmatch(r"\d{4,6}", digits) or conf < 0.6:
+            continue
+        cx, cy = pts.mean(axis=0)
+        value = int(digits)
+        found[(round(cx / 8), round(cy / 8), value)] = (float(cx), float(cy), value)
     return list(found.values())
 
 
-def read_dimensions(image: np.ndarray, bbox: tuple[float, float, float, float]) -> dict:
+def text_mask(texts: list, shape: tuple[int, int], min_conf: float = 0.5) -> np.ndarray:
+    """글자가 있는 자리를 칠한 마스크. 글자 획을 벽·구조물로 잘못 읽지 않게 하는 데 쓴다."""
+    mask = np.zeros(shape[:2], np.uint8)
+    for pts, text, conf in texts:
+        if conf >= min_conf and len(text.strip()) >= 2:
+            cv2.fillPoly(mask, [np.round(pts).astype(np.int32)], 1)
+    return mask
+
+
+def read_dimensions(image: np.ndarray, bbox: tuple[float, float, float, float], texts: list | None = None) -> dict:
     """건물 바깥에 적힌 치수를 가로용/세로용으로 나눈다. bbox = 건물 (x0, y0, x1, y1) 픽셀.
     반환: {"width": [값 큰 순], "height": [값 큰 순]} (mm)"""
     x0, y0, x1, y1 = bbox
     width, height = set(), set()
-    for cx, cy, value in read_numbers(image):
+    for cx, cy, value in read_numbers(image, texts):
         if x0 <= cx <= x1 and (cy < y0 or cy > y1):            # 건물 위·아래 → 가로 치수
             width.add(value)
         elif y0 <= cy <= y1 and (cx < x0 or cx > x1):          # 건물 왼쪽·오른쪽 → 세로 치수

@@ -166,11 +166,22 @@ def find_doors(band, solid, pm, t_px):
     return doors
 
 
-def split_partitions(inner: np.ndarray, pm: float) -> tuple[np.ndarray, list[np.ndarray]]:
+def _is_straight_wall(sub: np.ndarray, pm: float) -> bool:
+    """얇은 덩어리가 벽처럼 곧게 뻗었는지. 큰 글자(워터마크·상호)의 획은 얇고 길어도 휘거나 기울어 있다.
+    가로 또는 세로로 곧게 이어진 부분이 덩어리의 대부분이어야 벽으로 본다."""
+    run = max(3, int(round(P["partition_min_len_m"] * pm)))
+    straight = (cv2.morphologyEx(sub, cv2.MORPH_OPEN, np.ones((1, run), np.uint8))
+                | cv2.morphologyEx(sub, cv2.MORPH_OPEN, np.ones((run, 1), np.uint8)))
+    return straight.sum() >= 0.6 * sub.sum()
+
+
+def split_partitions(inner: np.ndarray, pm: float,
+                     text: np.ndarray | None = None) -> tuple[np.ndarray, list[np.ndarray]]:
     """벽 안쪽 덩어리 중 얇은 것(칸막이벽)을 떼어 낸다.
 
     반환: (물체 후보 마스크, 칸막이벽 다각형 목록[픽셀])
-    얇은데 1m보다 짧은 덩어리는 글자 획 같은 잡음으로 보고 버린다.
+    얇은데 1m보다 짧거나 곧지 않은 덩어리는 글자 획 같은 잡음으로 보고 버린다.
+    text: 글자가 있는 자리 마스크 (글자 인식 결과). 얇은 덩어리가 대부분 글자 자리에 있으면 글자 획이므로 버린다.
     """
     n, cc, st, _ = cv2.connectedComponentsWithStats(inner, connectivity=8)
     keep = np.zeros_like(inner)
@@ -180,7 +191,8 @@ def split_partitions(inner: np.ndarray, pm: float) -> tuple[np.ndarray, list[np.
         sub = (cc[y:y + h, x:x + w] == i).astype(np.uint8)
         thick = 2 * cv2.distanceTransform(np.pad(sub, 1), cv2.DIST_L2, 5).max()
         if thick < P["partition_max_m"] * pm:
-            if max(w, h) >= P["partition_min_len_m"] * pm:
+            on_text = text is not None and (text[y:y + h, x:x + w] * sub).sum() >= 0.5 * sub.sum()
+            if max(w, h) >= P["partition_min_len_m"] * pm and not on_text and _is_straight_wall(sub, pm):
                 cnts, _ = cv2.findContours(sub, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
                 cnt = max(cnts, key=cv2.contourArea) + np.array([x, y])
                 poly = cv2.approxPolyDP(cnt, 0.05 * pm, True).reshape(-1, 2)
@@ -201,10 +213,12 @@ def _thin_wall_solid(img, fp, pm):
     return t_px, dist_in, near_wall
 
 
-def extract_structure(img: np.ndarray, pm: float, fp: np.ndarray | None = None) -> dict:
+def extract_structure(img: np.ndarray, pm: float, fp: np.ndarray | None = None,
+                      text: np.ndarray | None = None) -> dict:
     """도면 이미지 + 축척 → 구조 정보 (모두 픽셀 단위).
 
     fp 를 주면 그 윤곽을 건물 외곽으로 쓴다 (외곽 분할 모델 결과). 없으면 규칙으로 찾는다.
+    text 를 주면 (글자 자리 마스크) 글자 획을 칸막이벽으로 읽지 않는다.
     반환 키: solid, fp(건물 윤곽 마스크), t_px(벽 두께), walls(벽 마스크),
             object_mask(물체 후보), partitions(칸막이벽), doors(출입구)
     """
@@ -218,7 +232,7 @@ def extract_structure(img: np.ndarray, pm: float, fp: np.ndarray | None = None) 
         band = ((dist_in > 0) & (dist_in <= t_px + 1.5)).astype(np.uint8)
         inner = solid & fp & (1 - band)
         inner = cv2.morphologyEx(inner, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-        object_mask, partitions = split_partitions(inner, pm)
+        object_mask, partitions = split_partitions(inner, pm, text)
         doors = find_doors(band, near_wall | (solid & band), pm, t_px)
         return dict(solid=solid, fp=fp, t_px=t_px, walls=near_wall & band, object_mask=object_mask,
                     partitions=partitions, doors=doors, thin_wall=True)
@@ -228,7 +242,7 @@ def extract_structure(img: np.ndarray, pm: float, fp: np.ndarray | None = None) 
     inner = solid & fp & (1 - band_exact)
     # 벽 띠 바로 안쪽에서 벽에 붙어 생기는 얇은 찌꺼기 제거
     inner = cv2.morphologyEx(inner, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
-    object_mask, partitions = split_partitions(inner, pm)
+    object_mask, partitions = split_partitions(inner, pm, text)
     doors = find_doors(band, solid, pm, t_px)
     return dict(solid=solid, fp=fp, t_px=t_px, walls=walls, object_mask=object_mask,
                 partitions=partitions, doors=doors)

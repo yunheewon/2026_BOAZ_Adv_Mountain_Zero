@@ -113,3 +113,26 @@ def test_high_resolution_plans_are_scaled_to_training_resolution(tmp_path):
     gt = json.loads(next((src / "gt").glob("*.gt.json")).read_text(encoding="utf-8"))
     assert gt["meta"]["scale"]["px_per_m"] > 33
     assert sum(v["tiles"] for v in stats.values()) >= 3
+
+
+def test_v3_distractors_do_not_change_labels():
+    """워터마크·캐노피·큰 정면도·배경 격자는 그림에만 더해진다. 정답(건물 외곽·물체)은 그대로다."""
+    lay = generate.make_layout(3)
+    seen = set()
+    for seed in range(400):
+        st = generate.make_style(seed)
+        kinds = {k for k in ("watermark", "bg_grid") if st[k]} | ({"elevation"} if st["elevation"] else set()) \
+            | ({"canopy"} if st["canopy"] else set())
+        if not kinds - seen:
+            continue
+        seen |= kinds
+        img, gt = generate.render(lay, st)
+        plain, gt0 = generate.render(lay, {**st, "watermark": None, "bg_grid": None, "elevation": False, "canopy": None})
+        assert gt["boundary"] == gt0["boundary"] and gt["objects"] == gt0["objects"]
+        assert gt["meta"]["bbox_m"] == gt0["meta"]["bbox_m"]
+        if "elevation" in kinds or "canopy" in kinds:           # 종이는 커지지만 건물은 같은 자리에 있다
+            assert img.shape[0] >= plain.shape[0] and img.shape[1] >= plain.shape[1]
+            assert gt["meta"]["m_to_px"] == gt0["meta"]["m_to_px"] or st["degrade"] in ("scan",)
+        if len(seen) == 4:
+            break
+    assert seen == {"watermark", "bg_grid", "elevation", "canopy"}

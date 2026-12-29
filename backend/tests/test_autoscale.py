@@ -67,3 +67,24 @@ def test_scale_estimated_from_rack_depth_when_no_text(monkeypatch):
     assert layout["meta"]["bbox_m"][0] == pytest.approx(40.0, rel=0.25)
     assert any(i["code"] == "SCALE_ESTIMATED" for i in layout["issues"])
     assert sum(o["type"] == "rack" for o in layout["objects"]) == 6
+
+
+def test_text_strokes_are_not_walls():
+    """얇고 긴 덩어리라도 기울었거나(워터마크 글자 획) 글자 자리에 있으면 칸막이벽으로 읽지 않는다."""
+    import cv2
+    import numpy as np
+
+    from app.floorplan.structure import split_partitions
+
+    pm = 20.0
+    inner = np.zeros((400, 600), np.uint8)
+    inner[50:54, 100:200] = 1                                   # 곧은 벽 (5m x 0.2m)
+    cv2.line(inner, (300, 60), (360, 140), 1, 4)                # 기운 획 (5m)
+    inner[300:304, 100:200] = 1                                 # 곧지만 글자 자리에 있는 줄 (예: 전화번호의 '-')
+    text = np.zeros_like(inner)
+    text[290:315, 80:220] = 1
+    _, walls = split_partitions(inner, pm, text)
+    assert len(walls) == 1
+    assert walls[0][:, 1].max() < 60                            # 남은 것은 맨 위의 곧은 벽
+    _, without_text = split_partitions(inner, pm)
+    assert len(without_text) == 2                               # 글자 정보가 없으면 곧은 줄은 둘 다 벽으로 본다

@@ -55,6 +55,8 @@ FONTS_EN = [p for p in FONTS_EN if Path(p).exists()]
 FONTS_KR = [p for p in FONTS_KR if Path(p).exists()] or FONTS_EN
 _font_cache: dict = {}
 
+WATERMARKS = ["www.rack-sample.co.kr  02-000-0000", "SAMPLE", "www.example-logistics.com", "견적문의 1588-0000",
+              "DRAFT", "CONFIDENTIAL", "ABC RACK SYSTEM  tel 031-000-0000", "FOR REVIEW ONLY", "샘플 도면"]
 ZONE_WORDS = ["STORAGE", "STAGING", "PICKING", "PACKING", "RECEIVING", "SHIPPING", "QC", "AISLE",
               "보관 구역", "적치 구역", "출하장", "입고장", "검수", "포장", "통로", "작업장", "자재 창고"]
 MACHINE_WORDS = ["CNC", "PRESS", "M/C", "MCT", "LATHE", "WRAP", "CONV", "ROBOT", "설비", "프레스",
@@ -354,7 +356,7 @@ def make_style(seed: int, base_px_per_m: float = BASE_PX_PER_M) -> dict:
     def fill():
         return fills[int(rng.integers(0, len(fills)))]
 
-    return dict(
+    st = dict(
         seed=seed, theme=theme, bg=bg, col=col,
         base_px_per_m=float(base_px_per_m),
         px_per_m=float(base_px_per_m * rng.uniform(0.85, 1.18)),
@@ -390,6 +392,37 @@ def make_style(seed: int, base_px_per_m: float = BASE_PX_PER_M) -> dict:
                                p=[0.4, 0.15, 0.1, 0.17, 0.08, 0.1])),
         tilt_deg=float(rng.uniform(-3, 3)), jpg=bool(rng.random() < 0.2), to_gray=bool(theme == "mono" and rng.random() < 0.5),
     )
+
+    # v3 에서 더한 방해 요소. 실제 도면에서 자주 틀리던 것들이다 (워터마크 글자, 지게차·트럭 그림, 큰 정면도,
+    # 건물에 붙은 캐노피·야드, 배경 격자). 기존 값이 달라지지 않게 난수를 따로 쓴다.
+    r2 = np.random.default_rng(seed + 10_000_019)
+
+    def toward(color, amount):                       # 배경색에서 color 쪽으로 조금 물든 색
+        return tuple(int(b0 + (c0 - b0) * amount) for b0, c0 in zip(bg, color))
+
+    strong = [(40, 60, 200), (200, 40, 40), (30, 140, 70), (90, 90, 90), (230, 120, 20)]
+    st.update(
+        watermark=dict(text=str(r2.choice(WATERMARKS)), size_m=float(r2.uniform(1.2, 3.2)),
+                       y=float(r2.uniform(0.2, 0.85)), lines=int(r2.integers(1, 3)),
+                       color=(tuple(int(v) for v in r2.choice(strong)) if r2.random() < 0.6
+                              else toward(tuple(int(v) for v in r2.choice(strong)), 0.35)))
+        if r2.random() < 0.22 else None,
+        vehicle_style=str(r2.choice(["outline", "solid", "mixed"], p=[0.4, 0.35, 0.25])),
+        trucks=int(r2.integers(1, 4)) if r2.random() < 0.6 else 0,          # 캐노피·야드가 있을 때만 그린다
+        elevation=bool(r2.random() < 0.15),
+        canopy=str(r2.choice(["bottom", "right"])) if r2.random() < 0.14 else None,
+        canopy_depth=float(r2.uniform(5.0, 12.0)),
+        canopy_fill=(toward(tuple(int(v) for v in r2.choice([(120, 220, 70), (90, 170, 240), (240, 200, 90),
+                                                               (170, 170, 170)])), float(r2.uniform(0.4, 0.9)))
+                     if r2.random() < 0.7 else None),
+        bg_grid=dict(step_m=float(r2.uniform(0.5, 2.0)),
+                     color=toward(tuple(int(v) for v in r2.choice([(240, 90, 160), (120, 120, 120), (80, 140, 230)])),
+                                  float(r2.uniform(0.15, 0.4))))
+        if r2.random() < 0.10 else None,
+    )
+    if st["vehicles"] == 0 and r2.random() < 0.25:
+        st["vehicles"] = int(r2.integers(1, 4))
+    return st
 
 
 # ---------------------------------------------------------------- 그리기
@@ -762,20 +795,112 @@ def draw_vehicles(c: Canvas, lay, st, rng):
         if not inner.contains(body.buffer(0.8)) or any(b.intersects(body.buffer(0.6)) for b in busy):
             continue
         L = _local(v)
-        c.poly([L(-0.95, -0.55), L(0.75, -0.55), L(0.75, 0.55), L(-0.95, 0.55)], fill=col, outline=st["col"]["dim"])
-        c.poly([L(-0.5, -0.35), L(0.2, -0.35), L(0.2, 0.35), L(-0.5, 0.35)], outline=st["col"]["dim"])
-        c.line(L(0.75, -0.5), L(0.75, 0.5), st["col"]["dim"], width=c.lw * 2)
-        for dv in (-0.3, 0.3):
-            c.line(L(0.75, dv), L(1.85, dv), st["col"]["dim"], width=c.lw * 2)
+        solid = st["vehicle_style"] == "solid" or (st["vehicle_style"] == "mixed" and rng.random() < 0.5)
+        if solid:                                    # 속을 짙게 칠한 작은 지게차 (기둥으로 착각하기 쉬운 모양)
+            dark = st["col"]["text"]
+            c.poly([L(-0.75, -0.5), L(0.45, -0.5), L(0.45, 0.5), L(-0.75, 0.5)], fill=dark)
+            c.poly([L(-0.45, -0.3), L(0.05, -0.3), L(0.05, 0.3), L(-0.45, 0.3)], fill=st["bg"])
+            for dv in (-0.32, 0.32):
+                c.poly([L(0.45, dv - 0.09), L(1.5, dv - 0.09), L(1.5, dv + 0.09), L(0.45, dv + 0.09)], fill=dark)
+        else:
+            c.poly([L(-0.95, -0.55), L(0.75, -0.55), L(0.75, 0.55), L(-0.95, 0.55)], fill=col,
+                   outline=st["col"]["dim"])
+            c.poly([L(-0.5, -0.35), L(0.2, -0.35), L(0.2, 0.35), L(-0.5, 0.35)], outline=st["col"]["dim"])
+            c.line(L(0.75, -0.5), L(0.75, 0.5), st["col"]["dim"], width=c.lw * 2)
+            for dv in (-0.3, 0.3):
+                c.line(L(0.75, dv), L(1.85, dv), st["col"]["dim"], width=c.lw * 2)
         busy.append(body.buffer(1.0))
         placed += 1
 
 
-def draw_sheet_extras(c: Canvas, lay, st, rng, extra_right, extra_bottom):
+def draw_bg_grid(c: Canvas, st, total_w, total_h):
+    """도면 전체에 깔린 옅은 격자 (모눈종이 배경)."""
+    g, m = st["bg_grid"], st["margin_m"]
+    x = -m
+    while x < total_w:
+        c.line((x, -m), (x, total_h), g["color"], width=max(1, c.lw // 2))
+        x += g["step_m"]
+    y = -m
+    while y < total_h:
+        c.line((-m, y), (total_w, y), g["color"], width=max(1, c.lw // 2))
+        y += g["step_m"]
+
+
+def draw_canopy(c: Canvas, lay, st, rng):
+    """건물 벽에 붙은 캐노피·야드 (건물이 아니다 → 외곽 정답에 넣지 않는다). 트럭 그림을 세워 두기도 한다."""
+    W, H, d, col = lay["W"], lay["H"], st["canopy_depth"], st["col"]["dim"]
+    if st["canopy"] == "bottom":
+        rect, along = (0.0, H, W, H + d), W
+    else:
+        rect, along = (W, 0.0, W + d, H), H
+    x0, y0, x1, y1 = rect
+    c.poly([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], fill=st["canopy_fill"], outline=col)
+    word = ["CANOPY", "캐노피", "YARD", "야드", "하역장", "PARKING", ""][int(rng.integers(0, 7))]
+    if word:
+        c.text(x0 + (x1 - x0) * 0.12, y0 + (y1 - y0) * 0.8, word, size_m=min(1.2, d * 0.18), color=col)
+    for k in range(st["trucks"]):                    # 위에서 본 트럭: 짐칸 + 운전석
+        t = (k + 0.5 + rng.uniform(-0.2, 0.2)) / max(1, st["trucks"]) * along
+        cx, cy = (t, H + d / 2) if st["canopy"] == "bottom" else (W + d / 2, t)
+        v = {"cx": cx, "cy": cy, "w": min(7.5, d * 0.8), "h": 2.4,
+             "rotation_deg": (90 if st["canopy"] == "bottom" else 0) + float(rng.uniform(-25, 25))}
+        L = _local(v)
+        hw = v["w"] / 2
+        c.poly([L(-hw, -1.2), L(hw - 1.8, -1.2), L(hw - 1.8, 1.2), L(-hw, 1.2)],
+               fill=st["vehicle_color"] if rng.random() < 0.6 else None, outline=col)
+        c.poly([L(hw - 1.6, -1.05), L(hw, -1.05), L(hw, 1.05), L(hw - 1.6, 1.05)], fill=st["bg"], outline=col)
+
+
+def draw_elevation(c: Canvas, lay, st, rng, y0, height):
+    """평면도 아래에 크게 붙은 선반 정면도 + 사양 글 (같은 종이에 그린 다른 그림 → 건물이 아니다)."""
+    W, col, rc = lay["W"], st["col"]["dim"], st["col"]["rack"]
+    x0, x1 = W * 0.12, W * float(rng.uniform(0.45, 0.6))
+    top, bottom = y0 + 1.5, y0 + height - 2.0
+    groups, levels = int(rng.integers(2, 5)), int(rng.integers(3, 6))
+    c.hatch([(x0 - 1, top - 0.8), (x1 + 1, top - 0.8), (x1 + 1, top - 0.3), (x0 - 1, top - 0.3)], col)   # 천장선
+    gw = (x1 - x0) / groups
+    for g in range(groups):
+        gx0, gx1 = x0 + g * gw + 0.3, x0 + (g + 1) * gw - 0.3
+        for x in (gx0, gx1):
+            c.line((x, top + 0.6), (x, bottom), rc, width=c.lw * 2)
+        for lv in range(levels):
+            yy = top + 0.6 + (bottom - top - 0.6) * (lv + 1) / levels
+            c.line((gx0, yy), (gx1, yy), rc, width=c.lw * 2)
+            n = int(rng.integers(2, 4))
+            bh = (bottom - top - 0.6) / levels * 0.7
+            for i in range(n):
+                bx = gx0 + (gx1 - gx0) * i / n + 0.12
+                c.poly([(bx, yy - bh), (bx + (gx1 - gx0) / n - 0.24, yy - bh), (bx + (gx1 - gx0) / n - 0.24, yy),
+                        (bx, yy)], outline=col, fill=st["rack_fill"] if rng.random() < 0.3 else None)
+        draw_dimension(c, (gx0, bottom), (gx1, bottom), 0.9, st)
+    draw_dimension(c, (x0, bottom), (x0, top + 0.6), -1.2, st)
+    c.text((x0 + x1) / 2, y0 + 0.6, ["Вид А (1:60)", "VIEW A (1:60)", "정면도 A", "FRONT ELEVATION"][int(rng.integers(0, 4))],
+           size_m=0.8, color=col)
+    tx = W * float(rng.uniform(0.66, 0.72))          # 오른쪽 사양 글 + 작은 표제란
+    for i in range(int(rng.integers(5, 10))):
+        c.text(tx, top + i * 0.95, f"{['Type', 'Height', 'Depth', 'Load', 'Pallet', 'Bay', 'Color', 'Qty'][i % 8]} "
+               f"{'.' * int(rng.integers(8, 22))} {int(rng.integers(8, 60)) * 100} mm", size_m=0.5, color=col, anchor="lm")
+    bx0, by0 = tx, bottom - 3.0
+    if W - bx0 > 6:
+        c.poly([(bx0, by0), (W, by0), (W, bottom), (bx0, bottom)], outline=col)
+        for f in (0.33, 0.66):
+            c.line((bx0, by0 + 3.0 * f), (W, by0 + 3.0 * f), col)
+        c.line((bx0 + (W - bx0) * 0.6, by0), (bx0 + (W - bx0) * 0.6, bottom), col)
+
+
+def draw_watermark(c: Canvas, lay, st):
+    """도면 위에 크게 찍힌 업체 이름·연락처. 선반과 통로 위를 가로지른다."""
+    wm = st["watermark"]
+    for i in range(wm["lines"]):
+        y = lay["H"] * min(0.92, wm["y"] + i * 0.3)
+        size = min(wm["size_m"], lay["W"] / max(8, len(wm["text"])) * 1.6)
+        c.text(lay["W"] / 2, y, wm["text"], size_m=size, color=wm["color"])
+
+
+def draw_sheet_extras(c: Canvas, lay, st, rng, extra_right, extra_bottom, shift=0.0):
     """평면도 밖에 붙는 것들: 정면도, 주석 글, 도면 테두리 틀. 전부 라벨 없는 방해 요소."""
     W, H, m, col = lay["W"], lay["H"], st["margin_m"], st["col"]["dim"]
-    y0 = H + min(2.2, m * 0.6)
-    if st["side_views"] and extra_bottom >= 8:       # 선반 정면도
+    y0 = H + shift + min(2.2, m * 0.6)
+    if st["side_views"] and not st["elevation"] and extra_bottom >= 8:       # 선반 정면도
         for k in range(int(rng.integers(1, 3))):
             x0 = W * (0.06 + 0.3 * k)
             w, h, n, lv = float(rng.uniform(4.5, 6.0)), float(rng.uniform(3.0, 4.6)), 2, int(rng.integers(2, 4))
@@ -793,7 +918,7 @@ def draw_sheet_extras(c: Canvas, lay, st, rng, extra_right, extra_bottom):
                                 (bx, yy + h / lv)], outline=col)
             draw_dimension(c, (x0, y0 + 0.9), (x0 + w, y0 + 0.9), -0.6, st)
             c.text(x0 + w / 2, y0 + h + 1.6, "FRONT VIEW" if rng.random() < 0.6 else "정면도", size_m=0.5, color=col)
-    if st["notes"] and extra_bottom >= 8:            # 주석 글 묶음
+    if st["notes"] and not st["elevation"] and extra_bottom >= 8:            # 주석 글 묶음
         lines = [["note.", "파렛트랙", f"{int(rng.integers(20, 30)) * 100 + 85}*1000*{int(rng.integers(5, 9)) * 500} 2s",
                   f"독립{int(rng.integers(1, 5))}, 연결{int(rng.integers(4, 20))}", "로드빔 125바 / 적정하중 2톤",
                   f"총 적재 PLT수 : {int(rng.integers(40, 900))}파렛트"],
@@ -866,9 +991,22 @@ def render(lay: dict, st: dict):
     rng = np.random.default_rng(st["seed"] * 7919 + lay["seed"])
     W, H = lay["W"], lay["H"]
     extra_right = 11.5 if (st["title_block"] or st["legend"] or st["north"]) else 0.0
-    extra_bottom = (9.0 if (st["side_views"] or st["notes"]) else 0.0) + (2.5 if st["sheet_frame"] else 0.0)
+    canopy = st["canopy"] if len(lay["outer"]) == 4 else None        # 네모난 건물에만 붙인다
+    if canopy == "right" and extra_right:                             # 오른쪽에 표제란이 있으면 아래로 옮긴다
+        canopy = "bottom"
+    st = {**st, "canopy": canopy}
+    shift = st["canopy_depth"] if canopy == "bottom" else 0.0         # 건물 아래 그림들을 캐노피만큼 내린다
+    elev_h = float(np.clip(0.42 * H, 9.0, 22.0)) if st["elevation"] else 0.0
+    extra_bottom = (max(9.0 if (st["side_views"] or st["notes"]) else 0.0, elev_h + 2.0 if elev_h else 0.0)
+                    + shift + (2.5 if st["sheet_frame"] else 0.0))
+    if canopy == "right":
+        extra_right = st["canopy_depth"] + 1.0
     c = Canvas(W, H, st, extra_right=extra_right, extra_bottom=extra_bottom)
+    if canopy:
+        draw_canopy(c, lay, st, rng)
     draw_walls(c, lay, st)
+    if st["bg_grid"]:
+        draw_bg_grid(c, st, W + st["margin_m"] + extra_right, H + st["margin_m"] + extra_bottom)
     for d in lay["doors"]:
         cut_door(c, d, lay["t"], st)
     for d in lay["interior_doors"]:
@@ -892,8 +1030,12 @@ def render(lay: dict, st: dict):
             nx, ny = d["inward"]
             c.text(d["cx"] + nx * 1.3, d["cy"] + ny * 1.3, f"DOCK {d['id'][-1]}", size_m=st["text_m"] * 0.8)
     draw_vehicles(c, lay, st, rng)
-    draw_extras(c, lay, st, rng, extra_right)
-    draw_sheet_extras(c, lay, st, rng, extra_right, extra_bottom)
+    draw_extras(c, lay, st, rng, extra_right if canopy != "right" else 0.0)
+    draw_sheet_extras(c, lay, st, rng, extra_right, extra_bottom, shift)
+    if elev_h:
+        draw_elevation(c, lay, st, rng, H + shift + min(2.2, st["margin_m"] * 0.6), elev_h)
+    if st["watermark"]:
+        draw_watermark(c, lay, st)
 
     arr = np.asarray(c.img)
     arr = cv2.resize(arr, (arr.shape[1] // SS, arr.shape[0] // SS), interpolation=cv2.INTER_AREA)
@@ -903,7 +1045,7 @@ def render(lay: dict, st: dict):
     m_to_px = (np.vstack([M, [0, 0, 1]]) @ base)[:2]
     gt = {
         "schema_version": "0.1",
-        "meta": {"name": f"L{lay['seed']:05d}_S{st['seed']:05d}", "created_by": "synth_v2",
+        "meta": {"name": f"L{lay['seed']:05d}_S{st['seed']:05d}", "created_by": "synth_v3",
                  "layout_id": lay["seed"], "style_id": st["seed"],
                  "bbox_m": [round(W, 3), round(H, 3)], "wall_thickness_m": round(lay["t"], 3),
                  "scale": {"px_per_m": round(s, 4), "method": "ground_truth"},
@@ -911,7 +1053,9 @@ def render(lay: dict, st: dict):
                  "image_size": [int(arr.shape[1]), int(arr.shape[0])],
                  "style": {k: v for k, v in st.items()
                            if k not in ("col", "bg", "font_en", "font_kr", "floor_fill", "vehicle_color",
-                                        "note_color")} | {"floor": st["floor_fill"] is not None}},
+                                        "note_color", "watermark", "bg_grid", "canopy_fill")}
+                          | {"floor": st["floor_fill"] is not None, "watermark": st["watermark"] is not None,
+                             "bg_grid": st["bg_grid"] is not None}},
         "boundary": {"polygon": [list(p) for p in lay["outer"]]},
         "walls": [{"id": f"iwall_{i + 1:02d}", "kind": "interior",
                    "polygon": [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]}
