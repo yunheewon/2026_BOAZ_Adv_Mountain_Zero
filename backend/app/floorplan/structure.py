@@ -58,16 +58,18 @@ def remove_thin(ink, pm):
     return cv2.morphologyEx(ink, cv2.MORPH_OPEN, ker)
 
 
-def solid_structure(gray, pm):
+def solid_structure(gray, pm, fp=None):
     """1단계: 아주 좁은 틈(이중선 벽 사이)만 채워 벽 구조로 건물 윤곽을 찾고,
-    2단계: 윤곽 안에서만 선반 내부 같은 넓은 칸을 채운다."""
+    2단계: 윤곽 안에서만 선반 내부 같은 넓은 칸을 채운다.
+    fp(건물 윤곽 마스크)를 주면 1단계를 건너뛴다 (외곽 분할 모델이 찾아 준 경우)."""
     ink = remove_text(binarize(gray), pm)
-    walls_only = remove_thin(fill_enclosed(ink, pm, 0.6), pm)
-    # 길이 1m 미만 덩어리(치수선 눈금, 방위표, 기둥 등)는 윤곽 찾기에서 제외
-    n, cc, st, _ = cv2.connectedComponentsWithStats(walls_only, connectivity=8)
-    long_ids = np.where(np.maximum(st[:, 2], st[:, 3]) >= 1.0 * pm)[0]
-    long_ids = long_ids[long_ids > 0]
-    fp = building_footprint(np.isin(cc, long_ids).astype(np.uint8), pm)
+    if fp is None:
+        walls_only = remove_thin(fill_enclosed(ink, pm, 0.6), pm)
+        # 길이 1m 미만 덩어리(치수선 눈금, 방위표, 기둥 등)는 윤곽 찾기에서 제외
+        n, cc, st, _ = cv2.connectedComponentsWithStats(walls_only, connectivity=8)
+        long_ids = np.where(np.maximum(st[:, 2], st[:, 3]) >= 1.0 * pm)[0]
+        long_ids = long_ids[long_ids > 0]
+        fp = building_footprint(np.isin(cc, long_ids).astype(np.uint8), pm)
     solid = remove_thin(fill_enclosed(ink, pm, P["fill_max_width_m"], region=fp), pm)
     return solid & fp, fp
 
@@ -134,6 +136,8 @@ def wall_thickness(solid, fp, pm):
         ring = (d > t - 0.5) & (d <= t + 0.5)
         ratios.append(solid[ring].mean() if ring.sum() else 0.0)
     ratios = np.array(ratios)
+    if len(ratios) == 0:                           # 축척이 너무 작아 잴 수 없음
+        return max(1.0, P["assumed_wall_m"] * pm), d
     head = int(np.argmax(ratios[:max(3, int(0.15 * pm))]))
     ref = ratios[head]
     for i in range(head, len(ratios)):
@@ -186,14 +190,38 @@ def split_partitions(inner: np.ndarray, pm: float) -> tuple[np.ndarray, list[np.
     return keep, partitions
 
 
-def extract_structure(img: np.ndarray, pm: float) -> dict:
+def _thin_wall_solid(img, fp, pm):
+    """벽이 가는 선 한 줄인 도면용: 외곽선 주변의 잉크를 벽으로 본다.
+    반환: (벽 두께 px, 외곽 안쪽 거리, 벽 띠 안에서 잉크가 있는 곳)"""
+    t_px = max(3.0, 0.12 * pm)
+    dist_in = cv2.distanceTransform(fp, cv2.DIST_L2, 3)
+    ink = binarize(img)
+    k = max(3, int(round(t_px)) | 1)
+    near_wall = cv2.dilate(ink, np.ones((k, k), np.uint8)) & fp
+    return t_px, dist_in, near_wall
+
+
+def extract_structure(img: np.ndarray, pm: float, fp: np.ndarray | None = None) -> dict:
     """도면 이미지 + 축척 → 구조 정보 (모두 픽셀 단위).
 
+    fp 를 주면 그 윤곽을 건물 외곽으로 쓴다 (외곽 분할 모델 결과). 없으면 규칙으로 찾는다.
     반환 키: solid, fp(건물 윤곽 마스크), t_px(벽 두께), walls(벽 마스크),
             object_mask(물체 후보), partitions(칸막이벽), doors(출입구)
     """
-    solid, fp = solid_structure(img, pm)
+    given = fp is not None
+    solid, fp = solid_structure(img, pm, fp)
     t_px, dist_in = wall_thickness(solid, fp, pm)
+    edge = (dist_in > 0) & (dist_in <= max(2.0, 0.1 * pm))
+    if given and solid[edge].mean() < 0.35:
+        # 외곽선 자리에 두꺼운 구조물이 거의 없다 = 가는 선 벽. 선 주변 잉크를 벽으로 쓴다.
+        t_px, dist_in, near_wall = _thin_wall_solid(img, fp, pm)
+        band = ((dist_in > 0) & (dist_in <= t_px + 1.5)).astype(np.uint8)
+        inner = solid & fp & (1 - band)
+        inner = cv2.morphologyEx(inner, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        object_mask, partitions = split_partitions(inner, pm)
+        doors = find_doors(band, near_wall | (solid & band), pm, t_px)
+        return dict(solid=solid, fp=fp, t_px=t_px, walls=near_wall & band, object_mask=object_mask,
+                    partitions=partitions, doors=doors, thin_wall=True)
     band = ((dist_in > 0) & (dist_in <= t_px + max(1.5, 0.15 * t_px))).astype(np.uint8)
     band_exact = ((dist_in > 0) & (dist_in <= t_px + 0.5)).astype(np.uint8)
     walls = solid & band

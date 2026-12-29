@@ -19,7 +19,14 @@ python ml/floorplan/datasets/build_yolo.py --preview 12
 python ml/floorplan/train_yolo.py --epochs 3 --name smoke     # 먼저 짧게 돌려 동작 확인
 python ml/floorplan/train_yolo.py                              # 본 학습
 
-# 4. 규칙 기반 인식기 기준선 (비교용)
+# 4. 건물 외곽 분할 모델 (도면 전체를 1024px 로 줄여 건물 영역을 찾는다. 같은 합성 도면을 쓴다)
+python ml/floorplan/datasets/build_outline.py --preview 12
+python ml/floorplan/train_outline.py --epochs 2 --fraction 0.1 --name outline_smoke   # 동작 확인
+python ml/floorplan/train_outline.py --no-amp --batch 4                                # 본 학습 (RTX 5060 8GB, 약 1.9시간)
+#    AMP(절반 정밀도)를 켜면 이 모델은 손실이 NaN 이 되어 학습이 깨졌다 → --no-amp 로 끈다
+#    → runs/outline_v2/weights/best.pt 를 weights/forksight_outline.pt 로 복사
+
+# 5. 규칙 기반 인식기 기준선 (비교용)
 python ml/floorplan/synth/generate.py --layouts 300 --styles 1 --px-per-m 40 --out ml/floorplan/data/synth_v2_eval
 python ml/floorplan/evaluate.py --src ml/floorplan/data/synth_v2_eval --split test
 ```
@@ -34,6 +41,8 @@ python ml/floorplan/evaluate.py --src ml/floorplan/data/synth_v2_eval --split te
 | `synth/make_test_plans.py` | 생성기 v1. 손으로 설계한 테스트 도면 6장 (백엔드 테스트 fixture 의 원본) |
 | `datasets/build_yolo.py` | gt.json → 타일, YOLO-OBB 라벨, 분할, `data.yaml` |
 | `train_yolo.py` | Ultralytics 학습 + 합성 시험 세트 평가 |
+| `datasets/build_outline.py` | gt.json → 도면 전체 그림 + 건물 외곽 다각형 라벨 (YOLO-seg 형식) |
+| `train_outline.py` | 건물 외곽 분할 모델 학습 |
 | `evaluate.py` | 파이프라인 전체(도면 → 레이아웃)를 정답과 비교 |
 | `tests/test_synth.py` | 생성기·데이터셋 테스트 (`python -m pytest ml/floorplan/tests -q`) |
 
@@ -90,3 +99,22 @@ python ml/floorplan/evaluate.py --src ml/floorplan/data/synth_v2_eval --split te
 - 정답 수가 분명한 도면: 랙 16줄 중 16줄, 10줄 중 10줄, 2줄 중 2줄 (2장).
 - 틀리는 유형: 트럭·해칭 벽·X자 빈 구역을 선반으로 봄, 팔레트 묶음은 선반으로 보지 않음, 축척이 크게 틀리면 못 찾음.
 - 이 21장은 생성기 보강에 참고했으므로 엄밀한 시험 세트가 아니다. 정량 평가는 라벨링 후에 한다.
+
+## 건물 외곽 분할 모델 결과 (2026-12-29)
+
+- 학습: yolo11s-seg, 도면 3,904장(긴 변 1024px), 30 epoch, batch 4, AMP 끔, 1.85시간 (RTX 5060 8GB)
+- 합성 시험 세트 540장: mask mAP50 1.000, mAP50-95 1.000
+- 전체 파이프라인 (합성 시험 도면 32장, 40px/m, 가로 길이만 입력, 인식기 yolo_obb)
+
+| | 규칙 외곽 | 외곽 모델 |
+|---|---|---|
+| 외곽 IoU 평균 / 0.97 이상인 도면 | 0.868 / 15장 (실패 3장) | 0.996 / 31장 (실패 0장) |
+| 축척 오차 평균 | 6.5% | 0.2% |
+| 선반 재현율 / 정밀도 | 0.475 / 0.341 | 1.000 / 0.992 |
+| 기둥 재현율 / 정밀도 | - | 0.968 / 0.955 |
+| 설비 재현율 / 정밀도 | - | 0.939 / 0.795 |
+| 출입구 (찾은 수 / 정답 수) | 52 / 111 | 102 / 123 |
+
+  (규칙 외곽의 IoU·축척·출입구 값은 규칙 기반 인식기로 잰 것이다. 외곽 단계는 인식기와 무관하다.)
+- 실제 도면 21장 (정답 라벨 없음, 눈으로 판단): 외곽이 맞음 약 11장, 일부만 맞음 약 6장, 틀림 4장.
+  틀리는 경우: 평면도 옆에 붙은 정면도·주석까지 건물로 포함, 건물 일부(별도 구역)를 빠뜨림, 아주 복잡한 공장 전체 도면은 못 찾음.
