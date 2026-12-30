@@ -3,7 +3,8 @@
 평가 세트 폴더 (저작권 때문에 저장소에 올리지 않는다. 기본 ml/floorplan/data/real_eval):
     이름.png            도면 그림
     이름.racks.png      정답: 선반이 있는 곳을 흰색으로 칠한 그림 (도면과 같은 크기)
-    이름.json           {"image", "rack_mask", "px_per_m": 실제 축척 또는 null, "outline_bbox": [x0,y0,x1,y1] 또는 null}
+    이름.json           {"image", "rack_mask", "px_per_m": 실제 축척 또는 null,
+                         "outline_polygon": [[x,y],...] (건물 모양 그대로) 또는 "outline_bbox": [x0,y0,x1,y1] (네모 건물) 또는 null}
 
 점수는 넓이로 잰다. 두 줄을 등 맞댄 선반을 한 개로 찾든 두 개로 찾든 같은 점수가 되게 하려는 것이다.
     선반 재현율 = 정답 선반 넓이 중 찾은 비율        선반 정밀도 = 선반이라고 한 넓이 중 진짜 선반인 비율
@@ -59,15 +60,18 @@ def evaluate(folder: Path, known_scale: bool = False, detector: str = "auto") ->
         row["method"] = res.layout["meta"]["scale"]["method"]
         if meta.get("px_per_m"):
             row["scale_error"] = abs(res.px_per_m / meta["px_per_m"] - 1)
-        if meta.get("outline_bbox"):
-            w_m, h_m = res.layout["meta"]["bbox_m"]
+        truth_outline = meta.get("outline_polygon")
+        if not truth_outline and meta.get("outline_bbox"):
+            x0, y0, x1, y1 = meta["outline_bbox"]
+            truth_outline = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
+        if truth_outline:
+            # 건물 모양 그대로(칠한 넓이) 비교한다. 감싸는 네모로 비교하면 ㄱ자 건물을 네모로 잡아도 만점이 된다.
             ox, oy = res.origin_px
-            a = meta["outline_bbox"]
-            b = [ox, oy, ox + w_m * res.px_per_m, oy + h_m * res.px_per_m]
-            iw = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
-            ih = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
-            union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - iw * ih
-            row["outline_iou"] = iw * ih / union
+            pred_outline = np.array(res.layout["boundary"]["polygon"]) * res.px_per_m + [ox, oy]
+            a_mask, b_mask = np.zeros(truth.shape, np.uint8), np.zeros(truth.shape, np.uint8)
+            cv2.fillPoly(a_mask, [np.round(np.array(truth_outline)).astype(np.int32)], 1)
+            cv2.fillPoly(b_mask, [np.round(pred_outline).astype(np.int32)], 1)
+            row["outline_iou"] = float((a_mask & b_mask).sum() / max(1, (a_mask | b_mask).sum()))
         rows.append(row)
     return rows
 

@@ -136,3 +136,26 @@ def test_v3_distractors_do_not_change_labels():
         if len(seen) == 4:
             break
     assert seen == {"watermark", "bg_grid", "elevation", "canopy"}
+
+
+@pytest.mark.parametrize("shape,corners", [("rect", {4}), ("L", {6}), ("U", {8}), ("T", {8}), ("Z", {8}),
+                                           ("plus", {12}), ("notch", {6, 8})])
+def test_building_shapes(shape, corners):
+    """v4: 건물 모양을 네모·ㄱ자 말고도 ㄷ자·T자·계단형·십자형·모서리 파임으로 만든다."""
+    for seed in range(4):
+        lay = generate.make_layout(100 + seed, shape)
+        outline = Polygon(lay["outer"])
+        assert lay["shape"] == shape and outline.is_valid and len(lay["outer"]) in corners
+        assert all(abs(a[0] - b[0]) < 1e-6 or abs(a[1] - b[1]) < 1e-6          # 모든 변이 가로 또는 세로
+                   for a, b in zip(lay["outer"], lay["outer"][1:] + lay["outer"][:1]))
+        inside = outline.buffer(-lay["t"] + 1e-6)
+        assert all(inside.contains(generate.obj_poly(o)) for o in lay["objects"])
+        assert any(o["type"] == "rack" for o in lay["objects"])
+        _, gt = generate.render(lay, generate.make_style(seed))
+        assert gt["meta"]["shape"] == shape and len(gt["boundary"]["polygon"]) == len(lay["outer"])
+
+
+def test_shape_mix_when_not_specified():
+    shapes = [generate.make_layout(s)["shape"] for s in range(300)]
+    assert set(shapes) == set(generate.SHAPES)
+    assert 0.45 < shapes.count("rect") / len(shapes) < 0.85          # 작은 건물은 네모라서 네모가 가장 많다

@@ -27,6 +27,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFont
+from shapely.geometry.polygon import orient
 from shapely import affinity
 from shapely.geometry import Point, Polygon, box
 
@@ -204,16 +205,70 @@ def _office_region(rect, rng):
     return walls, decor, door, [x0, y0, x1, y1]
 
 
-def make_layout(seed: int) -> dict:
+SHAPES = ("rect", "L", "U", "T", "Z", "plus", "notch")
+SHAPE_P = (0.45, 0.17, 0.10, 0.10, 0.08, 0.05, 0.05)
+
+
+def _shape_cuts(shape: str, rng) -> list[tuple[float, float, float, float]]:
+    """건물 모양을 만들려고 네모에서 잘라 낼 부분들 (0~1 비율 좌표: x0, y0, x1, y1).
+    위쪽을 기준으로 만들고 마지막에 무작위로 뒤집거나 가로·세로를 바꿔 방향을 다양하게 한다."""
+    u = rng.uniform
+    if shape == "L":                                  # ㄱ자: 모서리 하나
+        cuts = [(1 - u(0.3, 0.5), 0, 1, u(0.3, 0.5))]
+    elif shape == "U":                                # ㄷ자: 한 변 가운데가 파임
+        cuts = [(u(0.25, 0.4), 0, u(0.6, 0.75), u(0.3, 0.55))]
+    elif shape == "T":                                # T자: 같은 쪽 모서리 둘
+        d = u(0.35, 0.55)
+        cuts = [(0, 0, u(0.2, 0.35), d), (1 - u(0.2, 0.35), 0, 1, d)]
+    elif shape == "Z":                                # 계단형: 마주 보는 모서리 둘
+        cuts = [(0, 0, u(0.25, 0.45), u(0.25, 0.45)), (1 - u(0.25, 0.45), 1 - u(0.25, 0.45), 1, 1)]
+    elif shape == "plus":                             # 십자형: 모서리 넷
+        a, c = u(0.2, 0.3), u(0.2, 0.3)
+        cuts = [(0, 0, a, c), (1 - a, 0, 1, c), (0, 1 - c, a, 1), (1 - a, 1 - c, 1, 1)]
+    elif shape == "notch":                            # 모서리가 조금 파인 네모
+        cuts = [(1 - u(0.1, 0.2), 0, 1, u(0.1, 0.2))]
+        if rng.random() < 0.5:
+            cuts.append((0, 1 - u(0.1, 0.2), u(0.1, 0.2), 1))
+    else:
+        return []
+    if rng.random() < 0.5:                            # 좌우 뒤집기
+        cuts = [(1 - x1, y0, 1 - x0, y1) for x0, y0, x1, y1 in cuts]
+    if rng.random() < 0.5:                            # 상하 뒤집기
+        cuts = [(x0, 1 - y1, x1, 1 - y0) for x0, y0, x1, y1 in cuts]
+    if rng.random() < 0.5:                            # 가로·세로 바꾸기
+        cuts = [(y0, x0, y1, x1) for x0, y0, x1, y1 in cuts]
+    return cuts
+
+
+def make_layout(seed: int, shape: str | None = None) -> dict:
+    """shape: 건물 모양을 지정한다 (SHAPES 중 하나). None 이면 SHAPE_P 비율로 뽑는다."""
     rng = np.random.default_rng(seed)
     W, H = float(rng.uniform(26, 90)), float(rng.uniform(18, 60))
     t = float(rng.uniform(0.2, 0.45))
-    outer, rects = [(0, 0), (W, 0), (W, H), (0, H)], [(t, t, W - t, H - t)]
-    if rng.random() < 0.22 and W > 40 and H > 30:   # ㄱ자 건물
-        cw, ch = W * rng.uniform(0.3, 0.5), H * rng.uniform(0.3, 0.5)
-        outer = [(0, 0), (W, 0), (W, H - ch), (W - cw, H - ch), (W - cw, H), (0, H)]
-        rects = [(t, t, W - t, H - ch - t), (t, H - ch + 1.5, W - cw - t, H - t)]
-    footprint = Polygon(outer)
+    picked = str(rng.choice(SHAPES, p=SHAPE_P))
+    if shape is None:
+        shape = picked if (W > 40 and H > 30) else "rect"      # 작은 건물은 네모로 둔다
+    elif shape != "rect":
+        W, H = max(W, 44.0), max(H, 32.0)
+    footprint = box(0, 0, W, H)
+    xs, ys = {0.0, W}, {0.0, H}
+    for fx0, fy0, fx1, fy1 in _shape_cuts(shape, rng):
+        def edge(f, size):                            # 건물 가장자리(0, 1)는 정확히, 안쪽 선은 10cm 단위로
+            return 0.0 if f <= 0 else size if f >= 1 else round(f * size, 1)
+
+        cx0, cy0, cx1, cy1 = edge(fx0, W), edge(fy0, H), edge(fx1, W), edge(fy1, H)
+        footprint = footprint.difference(box(cx0, cy0, cx1, cy1))
+        xs |= {cx0, cx1}
+        ys |= {cy0, cy1}
+    footprint = orient(footprint.simplify(0), sign=1.0)
+    outer = [(round(x, 3), round(y, 3)) for x, y in list(footprint.exterior.coords)[:-1]]
+    # 배치 구역: 잘라 낸 선으로 건물을 네모 칸으로 나눈다. 칸 사이는 통로가 되도록 조금 띄운다.
+    gap = t + (0.0 if len(outer) == 4 else 0.8)
+    rects = []
+    for ax, bx in zip(sorted(xs), sorted(xs)[1:]):
+        for ay, by in zip(sorted(ys), sorted(ys)[1:]):
+            if footprint.contains(box(ax + 0.05, ay + 0.05, bx - 0.05, by - 0.05)):
+                rects.append((ax + gap, ay + gap, bx - gap, by - gap))
     inner = footprint.buffer(-t, join_style="mitre")
 
     regions = []
@@ -305,7 +360,7 @@ def make_layout(seed: int) -> dict:
         o["id"] = f"{o['type']}_{counts[o['type']]:03d}"
     for i, d in enumerate(doors, 1):
         d["id"] = f"door_{i:02d}"
-    return {"seed": seed, "W": W, "H": H, "t": t, "outer": outer, "objects": objects, "doors": doors,
+    return {"seed": seed, "W": W, "H": H, "t": t, "shape": shape, "outer": outer, "objects": objects, "doors": doors,
             "interior_walls": iwalls, "interior_doors": idoors, "decor": decor, "labels": labels}
 
 
@@ -1045,8 +1100,8 @@ def render(lay: dict, st: dict):
     m_to_px = (np.vstack([M, [0, 0, 1]]) @ base)[:2]
     gt = {
         "schema_version": "0.1",
-        "meta": {"name": f"L{lay['seed']:05d}_S{st['seed']:05d}", "created_by": "synth_v3",
-                 "layout_id": lay["seed"], "style_id": st["seed"],
+        "meta": {"name": f"L{lay['seed']:05d}_S{st['seed']:05d}", "created_by": "synth_v4",
+                 "layout_id": lay["seed"], "shape": lay["shape"], "style_id": st["seed"],
                  "bbox_m": [round(W, 3), round(H, 3)], "wall_thickness_m": round(lay["t"], 3),
                  "scale": {"px_per_m": round(s, 4), "method": "ground_truth"},
                  "m_to_px": [[round(float(v), 5) for v in row] for row in m_to_px],
