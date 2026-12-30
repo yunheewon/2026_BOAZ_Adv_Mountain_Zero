@@ -159,3 +159,55 @@ def test_shape_mix_when_not_specified():
     shapes = [generate.make_layout(s)["shape"] for s in range(300)]
     assert set(shapes) == set(generate.SHAPES)
     assert 0.45 < shapes.count("rect") / len(shapes) < 0.85          # 작은 건물은 네모라서 네모가 가장 많다
+
+
+# ---------------------------------------------------------------- 실제 도면 → 학습 타일 (build_real.py)
+def _real_plan(folder: Path, name: str, **extra):
+    import cv2
+
+    img = np.full((300, 400, 3), 255, np.uint8)
+    cv2.rectangle(img, (50, 100), (250, 120), (0, 0, 0), 1)
+    cv2.imwrite(str(folder / f"{name}.png"), img)
+    meta = {"image": f"{name}.png", "px_per_m": 10.0, "has_racks": True,
+            "racks": [[[50, 100], [250, 100], [250, 120], [50, 120]]], "ignore": [], "outline_polygon": None}
+    meta.update(extra)
+    (folder / f"{name}.json").write_text(json.dumps(meta), encoding="utf-8")
+
+
+def test_real_transform_keeps_labels_on_the_drawing():
+    import build_real
+
+    img = np.zeros((300, 400, 3), np.uint8)
+    img[100:120, 50:250] = 255                                   # 선반 자리만 흰색
+    objs = [(0, np.array([[50, 100], [250, 100], [250, 120], [50, 120]], float))]
+    for quarter in range(4):
+        pic, polys = build_real.transform(img, objs, 2.0, quarter, invert=False)
+        x0, y0, x1, y1 = [int(round(v)) for v in polys[0][1].bounds]
+        assert pic[y0 + 3:y1 - 3, x0 + 3:x1 - 3].min() == 255    # 정답 상자 안은 전부 선반
+        outside = pic.copy()
+        outside[y0 - 3:y1 + 3, x0 - 3:x1 + 3] = 0                # 확대할 때 생기는 가장자리 번짐 3px 은 봐준다
+        assert outside.max() == 0                                # 상자 밖에는 아무것도 없다
+
+
+def test_real_build_scales_and_balances_sources(tmp_path):
+    import build_real
+
+    src, out, synth = tmp_path / "real_train", tmp_path / "yolo_mix", tmp_path / "yolo_v2"
+    src.mkdir()
+    synth.mkdir()
+    for i in range(9):
+        _real_plan(src, f"17_many_{i}")                          # 한 출처에 9장
+    _real_plan(src, "01_single")                                 # 한 출처에 1장
+    _real_plan(src, "02_outline_only", has_racks=False)          # 선반 정답 없음 → 쓰지 않는다
+    stats = build_real.build(src, out, synth)
+    assert stats["plans"] == 10
+    many = len(list((out / "images" / "train").glob("real_17_*")))
+    single = len(list((out / "images" / "train").glob("real_01_*")))
+    assert single == 12 and many == 9 * 4                        # 출처당 변형 수 합이 36 이하
+    assert not list((out / "images" / "train").glob("real_02_*"))
+    row = (out / "labels" / "train" / "real_01_single_v01_0000_0000.txt").read_text().split()
+    pts = np.array(row[1:], float).reshape(4, 2) * build_real.TILE
+    sides = sorted(np.linalg.norm(pts - np.roll(pts, -1, axis=0), axis=1))
+    assert abs(sides[0] - 40) < 1 and abs(sides[-1] - 400) < 1   # 10px/m → 20px/m 로 두 배
+    yaml = (out / "data.yaml").read_text(encoding="utf-8")
+    assert "yolo_v2/images/train" in yaml and "yolo_mix/images/train" in yaml and "val: yolo_v2/images/val" in yaml

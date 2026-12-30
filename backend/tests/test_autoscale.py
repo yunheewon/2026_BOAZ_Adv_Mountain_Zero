@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from app.floorplan import autoscale, floorplan_to_layout
@@ -88,3 +89,76 @@ def test_text_strokes_are_not_walls():
     assert walls[0][:, 1].max() < 60                            # 남은 것은 맨 위의 곧은 벽
     _, without_text = split_partitions(inner, pm)
     assert len(without_text) == 2                               # 글자 정보가 없으면 곧은 줄은 둘 다 벽으로 본다
+
+
+# ---------------------------------------------------------------- 치수선으로 축척 구하기
+def _dimension_drawing(dims, px_per_m=20.0, y=60, tilt=0.0, arrows=False):
+    """가로 치수선 한 줄: 구간마다 보조선(세로선)과 글자 자리를 만든다. 글자는 그리지 않고 상자만 돌려준다 (OCR 없이 시험).
+    dims = 구간 길이(mm) 목록. 반환: (그림, [(글자 상자 꼭짓점, 글자, 확신도)])"""
+    import cv2
+
+    img = np.full((200, 1400, 3), 255, np.uint8)
+    x, texts = 50, []
+    for mm in dims:
+        span = int(round(mm / 1000 * px_per_m))
+        y0, y1 = int(round(y + tilt * x)), int(round(y + tilt * (x + span)))
+        cv2.line(img, (x, y0), (x + span, y1), (0, 0, 0), 1)
+        if arrows:                                            # 화살촉만 있고 보조선은 없는 치수선
+            for tip, back in ((x, x + 12), (x + span, x + span - 12)):
+                cv2.fillPoly(img, [np.array([[tip, y0], [back, y0 - 5], [back, y0 + 5]])], (0, 0, 0))
+        else:
+            for xe in (x, x + span):
+                cv2.line(img, (xe, y0 - 12), (xe, y0 + 40), (0, 0, 0), 1)
+        cx, top = x + span / 2, min(y0, y1) - 22              # 글자는 선 위에 (글자 높이 16px)
+        box = np.array([[cx - 20, top], [cx + 20, top], [cx + 20, top + 16], [cx - 20, top + 16]], float)
+        texts.append((box, str(mm), 0.95))
+        x += span + (30 if arrows else 0)
+    return img, texts
+
+
+@pytest.mark.parametrize("text,metres", [("53000", 53.0), ("24,000", 24.0), ("2590", 2.59), ("54'-0\"", 16.459),
+                                          ("13'-6\"", 4.115), ("40'", 12.192), ("16'-8", 5.08)])
+def test_length_text_is_parsed(text, metres):
+    assert autoscale.parse_length_m(text) == pytest.approx(metres, abs=0.002)
+
+
+@pytest.mark.parametrize("text", ["123", "A-101", "12.5", "2'", "1:100", "5'-13\"", "2026-12-30"])
+def test_non_length_text_is_ignored(text):
+    assert autoscale.parse_length_m(text) is None
+
+
+def test_scale_from_chained_dimension_lines():
+    """이어진 치수(2590 2590 4790 …)의 구간 길이로 축척을 구한다. 건물 폭은 쓰지 않는다."""
+    img, texts = _dimension_drawing([2590, 2590, 4790, 2590, 6000, 3300, 2590], px_per_m=21.3)
+    got = autoscale.scale_from_dimension_lines(img, texts)
+    assert got["consensus"] == pytest.approx(21.3, rel=0.02)
+    assert got["votes"] == 7 and got["strong"]
+
+
+def test_same_number_alone_is_not_trusted():
+    """같은 숫자만 반복되면(통로마다 적힌 폭 표시 등) 치수선이 아닐 수 있어 믿지 않는다."""
+    img, texts = _dimension_drawing([3500, 3500, 3500, 3500])
+    got = autoscale.scale_from_dimension_lines(img, texts)
+    assert got["consensus"] is None
+
+
+def test_tilted_line_and_arrowheads_are_measured_tip_to_tip():
+    """사진처럼 살짝 기운 선도 끝까지 따라가고, 화살촉을 구간 끝으로 잘못 보지 않는다."""
+    img, texts = _dimension_drawing([24000, 9000, 14000], px_per_m=20, tilt=0.01)
+    assert autoscale.scale_from_dimension_lines(img, texts)["consensus"] == pytest.approx(20.0, rel=0.03)
+    img, texts = _dimension_drawing([8000, 12000, 20000], px_per_m=20, arrows=True)
+    assert autoscale.scale_from_dimension_lines(img, texts)["consensus"] == pytest.approx(20.0, rel=0.03)
+
+
+def test_dimensions_far_from_building_are_skipped():
+    """건물에서 먼 치수(옆에 다른 축척으로 그린 정면도)는 세지 않는다."""
+    img, texts = _dimension_drawing([2590, 2590, 4790, 2590], px_per_m=20)
+    assert autoscale.scale_from_dimension_lines(img, texts, near=(50, 80, 700, 400))["consensus"] is not None
+    assert autoscale.scale_from_dimension_lines(img, texts, near=(900, 1500, 1300, 1900)) is None
+
+
+def test_overall_line_is_reported_separately():
+    """건물 한 변의 대부분에 걸친 긴 치수선 하나는 따로 알려 준다 (다른 근거와 맞을 때만 쓰인다)."""
+    img, texts = _dimension_drawing([25132], px_per_m=15.8)
+    got = autoscale.scale_from_dimension_lines(img, texts, near=(40, 70, 560, 190))
+    assert got["consensus"] is None and got["overall"] == pytest.approx(15.8, rel=0.02)

@@ -162,3 +162,162 @@ def estimate_from_racks(image: np.ndarray, inside: np.ndarray | None = None, **d
     _, _, racks = min(good, key=lambda r: abs(math.log(r[0] / center)))
     depth_px = float(np.median([min(d.w, d.h) for d in racks]))
     return min((depth_px / m for m in RACK_DEPTHS_M), key=lambda pm: abs(math.log(pm / center)))
+
+
+# ---------------------------------------------------------------- 치수선으로 축척 구하기
+FOOT_M = 0.3048
+VOTE_TOL = 0.06                   # 치수선들이 가리키는 축척이 이 비율 안에서 같으면 한 무리로 본다
+MIN_VOTES = 3                     # 이만큼의 치수선이 같은 축척을 가리켜야 믿는다
+
+
+def parse_length_m(text: str) -> float | None:
+    """치수 글자 → 미터. mm 정수(4~6자리)와 피트-인치(54'-0", 13'-6", 40')를 읽는다. 아니면 None."""
+    t = text.strip().replace(" ", "").replace("’", "'").replace("`", "'").replace("”", '"').replace("''", '"')
+    if re.fullmatch(r"\d{1,3}(,\d{3})|\d{4,6}", t):
+        return int(t.replace(",", "")) / 1000
+    m = re.fullmatch(r"(\d{1,3})'(?:-?(\d{1,2})\"?)?", t)
+    if m:
+        feet, inch = int(m.group(1)), int(m.group(2) or 0)
+        if feet >= 3 and inch < 12:
+            return (feet + inch / 12) * FOOT_M
+    return None
+
+
+def _ink(image: np.ndarray) -> np.ndarray:
+    """가는 선·글자가 있는 픽셀. 주변 바탕(넓게 흐린 값)과 다른 곳을 고른다.
+    바탕이 흰색이든 검은색이든, 종이 색이 구역마다 달라도 된다. 색이 있는 가는 선(노랑·하늘색 치수선)은
+    밝기 차이가 작으므로 색 채널 중 가장 큰 차이로 본다."""
+    if image.ndim == 2:
+        image = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
+    local = cv2.medianBlur(image, 25)
+    return np.abs(image.astype(np.int16) - local.astype(np.int16)).max(axis=2) > 45
+
+
+def _trace(ink: np.ndarray, y: int, x: int, step: int, gap: int = 2) -> tuple[int, int]:
+    """(x, y) 에서 step(+1/-1) 방향으로 가로선을 따라간다. 사진처럼 살짝 기운 선은 위아래 한 줄씩 옮겨 가며 따라간다.
+    작은 끊김(gap)은 이어 본다. 반환: 선이 끝나는 (x, y)."""
+    h, w = ink.shape
+    last_x, last_y, miss = x, y, 0
+    while 0 <= x + step < w and miss <= gap:
+        x += step
+        for dy in (0, -1, 1):
+            if 0 <= y + dy < h and ink[y + dy, x]:
+                y += dy
+                last_x, last_y, miss = x, y, 0
+                break
+        else:
+            miss += 1
+    return last_x, last_y
+
+
+def _dimension_span(ink: np.ndarray, box: tuple[float, float, float, float]) -> float | None:
+    """가로로 쓴 치수 글자 하나에 대해, 그 치수선에서 글자가 가리키는 구간의 길이(px). 못 찾으면 None.
+    글자 바로 아래·위의 가로선을 찾고, 그 선을 가로지르는 가는 세로선(치수 보조선) 사이를 구간으로 본다."""
+    h, w = ink.shape
+    tx0, ty0, tx1, ty1 = box
+    th, tw = ty1 - ty0, tx1 - tx0
+    cx = int(round((tx0 + tx1) / 2))
+    if not (0 <= cx < w) or th < 4:
+        return None
+    reach = int(max(6, 1.6 * th))
+    inset = int(0.35 * th)                           # 글자 상자가 선을 살짝 덮는 경우가 있어 상자 안쪽부터 본다
+    rows = [y for d in range(-inset, reach) for y in (int(round(ty1)) + d, int(round(ty0)) - d)]
+    line = None
+    for y in rows:                                   # 글자에 가까운 줄부터 (아래 먼저): 글자 밖으로 뻗은 긴 가로선
+        if not (0 <= y < h):
+            continue
+        probe = [x for x in (cx, int(tx0) - 2, int(tx1) + 2) if 0 <= x < w and ink[y, x]]
+        if not probe:
+            continue
+        (a, ya), (b, yb) = _trace(ink, y, probe[0], -1), _trace(ink, y, probe[0], +1)
+        if b - a >= max(12, 0.9 * tw) and a <= cx <= b and (a < tx0 - 2 or b > tx1 + 2):
+            line = (y, a, b, ya, yb, probe[0])
+            break
+    if line is None:
+        return None
+    y, a, b, ya, yb, x_start = line
+    need = max(6, int(0.6 * th))                     # 치수선을 가로지르는 세로선의 최소 길이
+    ticks, group = [], []
+    for x in range(a, b + 1):                        # 선의 기울기를 따라 y 를 조금씩 옮기며 본다
+        t = (x - x_start) / (a - x_start) if x < x_start and a != x_start else \
+            (x - x_start) / (b - x_start) if x > x_start and b != x_start else 0.0
+        yy = int(round(y + t * ((ya if x < x_start else yb) - y)))
+        col = ink[max(0, yy - need):min(h, yy + need + 1), x]
+        centre = yy - max(0, yy - need)
+        up = down = centre
+        if col[centre]:
+            while up > 0 and col[up - 1]:
+                up -= 1
+            while down < len(col) - 1 and col[down + 1]:
+                down += 1
+        if col[centre] and down - up + 1 >= need:
+            group.append(x)
+            continue
+        if 0 < len(group) <= 3:                      # 가는 세로선만 보조선으로 본다. 넓은 덩어리는 화살촉이다
+            ticks.append(group[len(group) // 2])
+        group = []
+    if 0 < len(group) <= 3:
+        ticks.append(group[len(group) // 2])
+    left = [t for t in ticks if t < cx - 2]
+    right = [t for t in ticks if t > cx + 2]
+    span = (min(right) if right else b) - (max(left) if left else a)
+    return float(span) if span >= 12 else None
+
+
+def dimension_line_votes(image: np.ndarray, texts: list,
+                         near: tuple[float, float, float, float] | None = None) -> list[tuple[float, float, float, bool]]:
+    """치수 글자마다 (축척 px/m, 구간 길이 px, 적힌 길이 m, 가로 치수인지) 한 표.
+    세로로 쓴 치수는 그림을 눕혀서 같은 방법으로 잰다.
+    near: 건물 (x0, y0, x1, y1). 주면 건물에서 먼 치수(옆에 다른 축척으로 그린 정면도·상세도)는 세지 않는다."""
+    ink = _ink(image)
+    ink_t = np.ascontiguousarray(ink.T)
+    if near is not None:
+        m = 0.3 * min(near[2] - near[0], near[3] - near[1])    # 치수선은 건물 바깥 여백에 있다. 그만큼은 넓혀 본다
+        near = (near[0] - m, near[1] - m, near[2] + m, near[3] + m)
+    votes = []
+    for pts, text, conf in texts:
+        metres = parse_length_m(text)
+        if metres is None or conf < 0.6 or metres < 0.3:
+            continue
+        x0, y0 = pts.min(axis=0)
+        x1, y1 = pts.max(axis=0)
+        if near is not None and not (near[0] <= (x0 + x1) / 2 <= near[2] and near[1] <= (y0 + y1) / 2 <= near[3]):
+            continue
+        horizontal = (x1 - x0) >= (y1 - y0)
+        span = _dimension_span(ink, (x0, y0, x1, y1)) if horizontal else _dimension_span(ink_t, (y0, x0, y1, x1))
+        if span:
+            votes.append((span / metres, span, round(metres, 3), horizontal))
+    return votes
+
+
+STRONG_VOTES, STRONG_KINDS = 6, 3     # 이만큼 많은, 서로 다른 치수가 같은 축척을 가리키면 다른 근거 없이 믿는다
+
+
+def scale_from_dimension_lines(image: np.ndarray, texts: list,
+                               near: tuple[float, float, float, float] | None = None) -> dict | None:
+    """치수선들이 가리키는 축척을 모은다. 치수선을 하나도 못 찾으면 None.
+    반환: {"consensus": px/m 또는 None,  여러 치수선이 함께 가리키는 값
+           "votes": 그 값을 가리킨 치수선 수,  "strong": 다른 근거 없이 믿어도 되는지,
+           "overall": px/m 또는 None}          건물 전체에 걸친 가장 긴 치수선 하나로 구한 값
+    건물 전체 치수가 없어도(부분 치수만 있어도) 되고, 건물 윤곽의 폭을 쓰지 않으므로 치수선이 건물보다 짧아도 된다."""
+    votes = dimension_line_votes(image, texts, near)
+    if not votes:
+        return None
+    best: list = []
+    for pm, *_ in votes:
+        group = [v for v in votes if abs(math.log(v[0] / pm)) < VOTE_TOL]
+        # 같은 숫자만 모인 무리는 믿지 않는다: 통로마다 적힌 같은 폭 표시처럼, 치수선이 아닌 선에 우연히 맞을 수 있다
+        if len({v[2] for v in group}) < 2:
+            continue
+        if (len(group), sum(v[1] for v in group)) > (len(best), sum(v[1] for v in best)):
+            best = group
+    out = {"consensus": None, "votes": 0, "strong": False, "overall": None}
+    if len(best) >= MIN_VOTES:
+        out["consensus"] = float(np.average([v[0] for v in best], weights=[v[1] for v in best]))
+        out["votes"] = len(best)
+        out["strong"] = len(best) >= STRONG_VOTES and len({v[2] for v in best}) >= STRONG_KINDS
+    if near is not None:                             # 건물 한 변의 40% 이상에 걸친 치수선 중 가장 긴 것
+        wide = [v for v in votes if v[1] >= 0.4 * ((near[2] - near[0]) if v[3] else (near[3] - near[1]))]
+        if wide:
+            out["overall"] = max(wide, key=lambda v: v[1])[0]
+    return out

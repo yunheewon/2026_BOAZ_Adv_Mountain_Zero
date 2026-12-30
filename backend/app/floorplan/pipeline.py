@@ -84,14 +84,33 @@ def auto_scale(img: np.ndarray, fp: np.ndarray | None, use_yolo: bool,
         return None
     x0, x1, y0, y1 = float(xs.min()), float(xs.max()), float(ys.min()), float(ys.max())
     width_px, height_px = x1 - x0 + 1, y1 - y0 + 1
+    # 1) 치수선: 치수 글자마다 그 치수선의 길이를 재서 축척을 구하고, 여러 치수선이 같은 값을 가리키는지 본다.
+    #    건물 폭을 쓰지 않으므로 치수선이 건물보다 짧거나(사무실 제외 등) 윤곽이 조금 틀려도 맞는다.
+    lines = autoscale.scale_from_dimension_lines(img, texts, (x0, y0, x1, y1)) if texts else None
+    if lines and lines["strong"]:
+        return lines["consensus"], "dimension_text"
     dims = autoscale.read_dimensions(img, (x0, y0, x1, y1), texts) if texts else {}
     paired = autoscale.paired_scales(dims, width_px, height_px)
-    if len(paired) == 1:                              # 가로·세로 치수가 서로 맞아떨어지는 값이 하나뿐
-        return paired[0], "dimension_text"
+    line_pm = [pm for pm in ((lines or {}).get("consensus"), (lines or {}).get("overall")) if pm]
+    for pm in line_pm:                                # 치수선 값과 건물 전체 치수(가로·세로 짝)가 서로 맞으면 바로 믿는다
+        if any(abs(math.log(pm / other)) < autoscale.PAIR_TOL for other in paired):
+            return pm, "dimension_text"
     hint = None
     if use_yolo:
         kw = {k: v for k, v in (detector_kwargs or {}).items() if k in ("weights", "device")}
         hint = autoscale.estimate_from_racks(img, mask, **kw)
+    # 2) 치수선이 적거나 하나뿐이면 선반 크기로 어림한 값과 크게 어긋나지 않을 때만 받아들인다
+    #    (통로 폭 표시처럼 치수선이 아닌 선에 우연히 맞은 값을 걸러낸다)
+    consensus, overall = (lines or {}).get("consensus"), (lines or {}).get("overall")
+    if consensus and (hint is None or 0.5 < consensus / hint < 2.0):
+        return consensus, "dimension_text"
+    # 건물에 걸친 긴 치수선 하나뿐이면 다른 근거(선반 크기)가 꼭 있어야 한다. 선반 크기 어림은 2배까지도
+    # 틀리므로 범위는 넓게 잡는다 (우연히 맞은 선은 보통 10배 이상 어긋난다)
+    if overall and hint and 0.4 < overall / hint < 2.5:
+        return overall, "dimension_text"
+    # 3) 건물 바깥에 적힌 전체 치수를 건물 폭·높이에 맞춰 본다 (치수선을 못 찾은 도면)
+    if len(paired) == 1:                              # 가로·세로 치수가 서로 맞아떨어지는 값이 하나뿐
+        return paired[0], "dimension_text"
     if paired:                                        # 맞는 짝이 여럿이면 선반 크기에 더 가까운 쪽, 모르면 큰 쪽
         if hint:
             return min(paired, key=lambda pm: abs(math.log(pm / hint))), "dimension_text"
