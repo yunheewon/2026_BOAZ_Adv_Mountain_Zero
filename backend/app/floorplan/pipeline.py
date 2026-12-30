@@ -173,6 +173,10 @@ def floorplan_to_layout(path: str | Path, px_per_m=None, width_m=None, two_point
     fh, fw = s["fp"].shape[:2]
     dets = [d for d in dets
             if 0 <= int(d.cy) < fh and 0 <= int(d.cx) < fw and s["fp"][int(d.cy), int(d.cx)]]
+    # 글자를 기둥으로 읽은 것은 버린다. "통로" 같은 두세 글자 표시는 작은 네모처럼 보여서 기둥으로 잘못 잡힌다.
+    labels = [(p.min(axis=0), p.max(axis=0)) for p, t, c in texts if c >= 0.5 and len(t.strip()) >= 2]
+    dets = [d for d in dets if not (d.type == "pillar" and any(
+        lo[0] <= d.cx <= hi[0] and lo[1] <= d.cy <= hi[1] for lo, hi in labels))]
 
     ys, xs = np.where(s["fp"])
     x0, y0 = float(xs.min()), float(ys.min())

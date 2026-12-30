@@ -128,7 +128,7 @@ class YoloObbDetector(Detector):
     name = "yolo_obb"
 
     def __init__(self, weights: str | Path | None = None, tile: int = 1024, overlap: float = 0.25,
-                 conf: float = 0.25, pillar_conf: float = 0.4, scales: tuple[float, ...] = (1.0, 0.6),
+                 conf: float = 0.25, pillar_conf: float = 0.5, scales: tuple[float, ...] = (1.0, 0.6),
                  device: str | None = None):
         self.weights = find_weights(weights)
         self.tile, self.overlap, self.conf, self.pillar_conf = tile, overlap, conf, pillar_conf

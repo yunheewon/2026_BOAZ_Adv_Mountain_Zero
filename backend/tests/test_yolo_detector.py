@@ -82,3 +82,14 @@ def test_yolo_finds_objects_on_test_plan():
     rack = min((o for o in layout["objects"] if o["type"] == "rack"), key=lambda o: (o["cy"], o["cx"]))
     assert (rack["cx"], rack["cy"]) == pytest.approx((11.0, 0.925), abs=0.25)
     assert (rack["w"], rack["h"]) == pytest.approx((14.0, 1.15), abs=0.4)
+
+
+@needs_yolo
+def test_text_label_is_not_reported_as_pillar():
+    """통로 한가운데 적힌 "통로" 글자를 기둥으로 읽지 않는다 (실제 도면을 섞어 학습한 가중치에서 나온 오인식).
+    글자 인식기가 한글을 못 읽어서 글자 상자로는 못 거르고, 기둥의 확신도 기준(0.5)으로 걸러진다."""
+    layout = floorplan_to_layout(FIX / "plan_A.png", width_m=40, detector="yolo_obb",
+                                 detector_kwargs={"device": "cpu"}).layout
+    for o in layout["objects"]:
+        if o["type"] == "pillar":
+            assert not (19 < o["cx"] < 21 and 7.5 < o["cy"] < 9.5), "통로 글자 자리에 기둥이 잡혔다"
