@@ -71,6 +71,10 @@
   font-size: 12px;
 }
 
+.plan__again {
+  margin-top: 16px;
+}
+
 .plan__hint {
   margin-top: 8px;
   color: var(--fs-muted);

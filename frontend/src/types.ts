@@ -61,6 +61,9 @@ export interface FloorPlan {
   heightM: number
   gridM: number
   rotation: number
+  /** 업로드 도면의 크기를 어떻게 정했는지 (서버 값): dimension_text 도면 치수를 읽음 / object_size 선반 크기로 어림 /
+   *  assumed_wall 벽 두께로 어림 / building_width 사용자가 가로 길이를 알려 줌 */
+  scaleSource?: string
 }
 
 export type WorkspaceStatus = 'ready' | 'editing' | 'done'
