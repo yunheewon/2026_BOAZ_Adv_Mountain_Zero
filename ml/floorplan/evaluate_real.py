@@ -4,7 +4,8 @@
     이름.png            도면 그림
     이름.racks.png      정답: 선반이 있는 곳을 흰색으로 칠한 그림 (도면과 같은 크기)
     이름.json           {"image", "rack_mask", "px_per_m": 실제 축척 또는 null,
-                         "outline_polygon": [[x,y],...] (건물 모양 그대로) 또는 "outline_bbox": [x0,y0,x1,y1] (네모 건물) 또는 null}
+                         "outline_polygon": [[x,y],...] (건물 모양 그대로) 또는 "outline_bbox": [x0,y0,x1,y1] (네모 건물) 또는 null,
+                         "ignore_mask": "이름.ignore.png" (선택. 흰 곳은 선반 점수에서 뺀다: 바닥 적재·작업대처럼 애매한 곳)}
 
 점수는 넓이로 잰다. 두 줄을 등 맞댄 선반을 한 개로 찾든 두 개로 찾든 같은 점수가 되게 하려는 것이다.
     선반 재현율 = 정답 선반 넓이 중 찾은 비율        선반 정밀도 = 선반이라고 한 넓이 중 진짜 선반인 비율
@@ -54,6 +55,9 @@ def evaluate(folder: Path, known_scale: bool = False, detector: str = "auto") ->
             rows.append({**row, "error": f"{type(e).__name__}: {e}"})
             continue
         pred = rack_mask(res, truth.shape) > 0
+        if meta.get("ignore_mask"):                  # 선반인지 애매한 곳(바닥 적재, 작업대 등)은 점수에서 뺀다
+            keep = cv2.imread(str(folder / meta["ignore_mask"]), cv2.IMREAD_GRAYSCALE) == 0
+            pred, truth = pred & keep, truth & keep
         hit = float((pred & truth).sum())
         row["recall"] = hit / max(1.0, float(truth.sum()))
         row["precision"] = hit / float(pred.sum()) if pred.any() else float("nan")
@@ -80,13 +84,13 @@ def report(rows: list[dict]) -> dict:
     def fmt(v):
         return "   - " if v is None or v != v else f"{v:5.2f}"
 
-    print(f"{'도면':8s} {'선반 재현율':>9s} {'선반 정밀도':>9s} {'외곽 IoU':>8s} {'축척 오차':>8s}  축척 방법")
+    print(f"{'도면':26s} {'선반 재현율':>9s} {'선반 정밀도':>9s} {'외곽 IoU':>8s} {'축척 오차':>8s}  축척 방법")
     for r in rows:
         if "error" in r:
-            print(f"{r['name']:8s} 실패: {r['error']}")
+            print(f"{r['name']:26s} 실패: {r['error']}")
             continue
         err = r.get("scale_error")
-        print(f"{r['name']:8s} {fmt(r['recall']):>11s} {fmt(r['precision']):>11s} {fmt(r.get('outline_iou')):>9s} "
+        print(f"{r['name']:26s} {fmt(r['recall']):>11s} {fmt(r['precision']):>11s} {fmt(r.get('outline_iou')):>9s} "
               f"{'   - ' if err is None else f'{err * 100:4.0f}%':>9s}   {r['method']}")
     ok = [r for r in rows if "error" not in r]
 

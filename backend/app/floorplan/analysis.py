@@ -67,13 +67,33 @@ def make_grid(layout: dict, cell_m: float, r: float, lab_fine=None):
             "rows": rows_txt}, out
 
 
+def _skeleton(skel):
+    """skan 그래프를 만든다. 고립된 점·조각 때문에 skan 이 실패하면 작은 조각을 지우고 다시 해 보고,
+    그래도 안 되면 None (통로망 없음) 을 돌려준다. 도면 한 장 때문에 전체가 멈추지 않게 하려는 것이다."""
+    for min_px in (0, 3, 8):
+        if min_px:
+            n, lab, stats, _ = cv2.connectedComponentsWithStats(skel.astype(np.uint8), connectivity=8)
+            for i in range(1, n):
+                if stats[i, cv2.CC_STAT_AREA] < min_px:
+                    skel[lab == i] = False
+        if skel.sum() < 3:
+            return None
+        try:
+            return Skeleton(skel)
+        except ValueError:
+            continue
+    return None
+
+
 def _prune(skel, keep_mask, dist, r, rounds=4):
     """짧은 곁가지(넓은 공간의 모서리로 뻗는 가지) 제거.
     끝점이 keep_mask(출입구) 위에 있는 가지는 남긴다."""
     for _ in range(rounds):
         if skel.sum() < 3:
             break
-        S = Skeleton(skel)
+        S = _skeleton(skel)
+        if S is None:
+            break
         df = summarize(S, separator="_")
         changed = False
         for i, row in df.iterrows():
@@ -160,9 +180,9 @@ def aisle_network(layout: dict, lab: np.ndarray, r: float, opts: dict):
     open_cells[[0, -1], :] = False                # 가장자리 칸까지 뼈대가 닿으면 skan 이 그래프를 만들다 실패한다
     open_cells[:, [0, -1]] = False
     skel = _prune(skeletonize(open_cells), door_mask > 0, dist, r)
-    if skel.sum() < 3:
+    S = _skeleton(skel) if skel.sum() >= 3 else None
+    if S is None:
         return [], []
-    S = Skeleton(skel)
     df = summarize(S, separator="_")
 
     # --- 노드 만들기: 1m 안에 모인 교차 픽셀은 교차로 하나로 묶음

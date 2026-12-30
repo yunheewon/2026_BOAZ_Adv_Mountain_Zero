@@ -156,3 +156,17 @@ def test_api_reanalyze_after_edit(results):
     assert r.status_code == 200
     codes = {i["code"] for i in r.json()["issues"]}
     assert codes & {"NARROW_AISLE", "OBJECT_OVERLAP"}
+
+
+def test_skeleton_survives_broken_input():
+    """고립된 점만 있는 뼈대처럼 skan 이 못 다루는 입력이 와도 예외 없이 None 또는 그래프를 돌려준다."""
+    import numpy as np
+
+    from app.floorplan.analysis import _skeleton
+
+    dots = np.zeros((20, 20), bool)
+    dots[2, 2] = dots[10, 10] = dots[17, 5] = True          # 서로 떨어진 점 3개
+    assert _skeleton(dots) is None
+    line = np.zeros((20, 20), bool)
+    line[10, 3:17] = True
+    assert _skeleton(line) is not None
