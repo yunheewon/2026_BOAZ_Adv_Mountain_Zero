@@ -42,6 +42,7 @@ export const paths = {
   home: '/',
   workspaces: '/workspaces',
   login: (next?: string) => (next ? `/login?next=${encodeURIComponent(next)}` : '/login'),
+  signup: (next?: string) => (next ? `/signup?next=${encodeURIComponent(next)}` : '/signup'),
   templates: '/templates',
   plan: (id: string) => `/w/${id}/plan`,
   layout: (id: string) => `/w/${id}/layout`,

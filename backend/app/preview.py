@@ -20,9 +20,9 @@ def website():
     return FileResponse(dist / "index.html")
 
 
-@app.get("/favicon.svg")
+@app.get("/favicon.png")
 def favicon():
-    return FileResponse(dist / "favicon.svg")
+    return FileResponse(dist / "favicon.png")
 
 
 app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")

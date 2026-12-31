@@ -74,9 +74,9 @@
 }
 
 .an__kpi dt { color: var(--fs-muted); font-size: 13px; font-weight: 600; }
-.an__kpi dt small { display: block; margin-top: 3px; color: #8592a3; font-size: 12px; font-weight: 500; }
+.an__kpi dt small { display: block; margin-top: 3px; color: var(--fs-muted); font-size: 12px; font-weight: 500; }
 .an__kpi dd { margin: 0; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.an__kpi dd small { margin-left: 2px; color: #3b4758; font-size: 13px; font-weight: 600; }
+.an__kpi dd small { margin-left: 2px; color: var(--fs-text-2); font-size: 13px; font-weight: 600; }
 
 /* 1행: 위험 지도 + 집중 구역 */
 .an__row1 {
@@ -91,7 +91,7 @@
   margin-top: 14px;
   overflow: hidden;
   border-radius: 10px;
-  background: #f7f9fc;
+  background: var(--fs-surface-2);
   display: grid;
   place-items: center;
 }
@@ -100,7 +100,7 @@
   position: relative;
   border-radius: 6px;
   background: var(--fs-white);
-  box-shadow: 0 0 0 1px #e3e8ef;
+  box-shadow: 0 0 0 1px var(--fs-divider);
 }
 
 .rmap__layout { position: absolute; inset: 0; pointer-events: none; opacity: 0.92; }
@@ -179,7 +179,7 @@
   text-align: left;
 }
 
-.an__rank-item:hover { background: #f6f8fb; }
+.an__rank-item:hover { background: var(--fs-hover); }
 .an__rank > li { border-radius: 10px; }
 .an__rank > li.is-on { background: var(--fs-accent-light); }
 .an__rank-item.is-on,
@@ -191,7 +191,7 @@
 .an__rank-item .an__meter { grid-column: 2 / 4; }
 .an__rank-item.is-on .an__meter b { background: var(--an-risk); }
 
-.an__meter { display: block; height: 6px; overflow: hidden; border-radius: 3px; background: #edf1f6; }
+.an__meter { display: block; height: 6px; overflow: hidden; border-radius: 3px; background: var(--fs-subtle); }
 .an__meter b { display: block; height: 100%; border-radius: 3px; background: #9aa8ba; }
 
 .an__rank-detail {
@@ -218,7 +218,7 @@
 .an__rank-note {
   margin: 8px 10px 0;
   padding-top: 12px;
-  border-top: 1px solid #e8edf3;
+  border-top: 1px solid var(--fs-divider);
   color: var(--fs-muted);
   font-size: 12.5px;
 }
@@ -239,7 +239,7 @@
   height: 118px;
   margin-top: 16px;
   padding-bottom: 4px;
-  border-bottom: 1px solid #e8edf3;
+  border-bottom: 1px solid var(--fs-divider);
 }
 
 .an__hist-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
@@ -252,7 +252,7 @@
 .an__hist-axis { display: flex; gap: 8px; margin-top: 6px; }
 .an__hist-axis span { flex: 1; color: var(--fs-muted); font-size: 11px; text-align: center; }
 
-.an__types { display: flex; gap: 14px; margin-top: 14px; color: #3b4758; font-size: 12.5px; }
+.an__types { display: flex; gap: 14px; margin-top: 14px; color: var(--fs-text-2); font-size: 12.5px; }
 .an__types b { margin-left: 3px; color: var(--fs-text); font-weight: 700; }
 
 .an__actors { margin: 12px 0 0; padding: 0; list-style: none; }
@@ -274,7 +274,7 @@
 
 .an__table th {
   padding: 0 0 8px;
-  border-bottom: 1px solid #e8edf3;
+  border-bottom: 1px solid var(--fs-divider);
   color: var(--fs-muted);
   font-size: 12px;
   font-weight: 600;
@@ -284,8 +284,8 @@
 
 .an__table td {
   padding: 11px 0 11px 10px;
-  border-bottom: 1px solid #e8edf3;
-  color: #3b4758;
+  border-bottom: 1px solid var(--fs-divider);
+  color: var(--fs-text-2);
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;

@@ -61,8 +61,8 @@ export function WorkspacesPage() {
       <GlobalNav active="workspaces" />
       <div className={`wslist ${user ? '' : 'is-locked'}`} inert={!user}>
         <PageHeader
-          title="작업장 목록"
-          subtitle={user ? '저장된 작업을 이어서 진행하거나 새 작업장을 만들 수 있습니다.' : '저장된 작업장 목록은 로그인 후 확인할 수 있습니다.'}
+          title="작업 내역"
+          subtitle={user ? '저장된 작업을 이어서 진행하거나 새 작업장을 만들 수 있습니다.' : '저장된 작업 내역은 로그인 후 확인할 수 있습니다.'}
         >
           <Button variant="primary" className="wslist__new" onClick={newWorkspace}>
             새 작업장
@@ -72,10 +72,10 @@ export function WorkspacesPage() {
         <div className="wslist__toolbar fs-card">
           <input
             className="wslist__search"
-            placeholder="작업장 검색"
+            placeholder="작업명으로 검색"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            aria-label="작업장 검색"
+            aria-label="작업명으로 검색"
           />
           <Menu<StatusFilter>
             className="wslist__filter"

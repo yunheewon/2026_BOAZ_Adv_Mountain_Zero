@@ -5,6 +5,7 @@ import { Button } from './components/Button'
 import { HomePage } from './pages/HomePage'
 import { WorkspacesPage } from './pages/WorkspacesPage'
 import { LoginPage } from './pages/LoginPage'
+import { SignupPage } from './pages/SignupPage'
 import { TemplatesPage } from './pages/TemplatesPage'
 import { PlanCheckPage } from './pages/PlanCheckPage'
 import { LayoutPage } from './pages/layout/LayoutPage'
@@ -24,6 +25,7 @@ function Screens() {
   if (segments.length === 0) return <HomePage />
   if (segments[0] === 'workspaces') return <WorkspacesPage />
   if (segments[0] === 'login') return <LoginPage />
+  if (segments[0] === 'signup') return <SignupPage />
   if (segments[0] === 'templates') return <TemplatesPage />
 
   if (segments[0] === 'w' && segments[1]) {
