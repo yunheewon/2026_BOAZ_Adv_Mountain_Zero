@@ -103,3 +103,155 @@
 .live__switch { margin-left: 4px; }
 .live__note { margin: 0 4px; color: var(--fs-muted); font-size: 12.5px; line-height: 1.55; }
 .live__error { margin: 0 4px 8px; color: #b4431c; font-size: 12.5px; }
+
+/* ---------- 3D 재생 (LiveScene3D) ---------- */
+.live3d {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 0 14px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #dde3ea;
+}
+
+.live3d__canvas { position: absolute; inset: 0; cursor: grab; touch-action: none; }
+.live3d__canvas:active { cursor: grabbing; }
+.live3d__overlay { position: absolute; inset: 0; pointer-events: none; }
+
+.live3d__name {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: -24px 0 0 0;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(23, 32, 51, 0.82);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+  translate: -50% 0;
+  will-change: transform;
+}
+
+.live3d__name.is-active { background: var(--fs-accent); }
+
+.live3d__anchor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: auto;
+  will-change: transform;
+}
+
+.live3d__hint {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: var(--sim-shadow-sm);
+  color: var(--fs-muted);
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.live3d--loading { display: grid; place-items: center; color: var(--fs-muted); font-size: 13px; font-weight: 600; }
+
+/* ---------- 3D 재생 영역 크기: 16:9 고정 대신 화면 높이에 맞춰 크게 ---------- */
+.sim.live { grid-template-columns: minmax(0, 1fr) 330px; }
+
+.sim.live .live__stage {
+  aspect-ratio: auto;
+  height: max(640px, calc(100vh - 120px)); /* 스크롤을 조금 내리면 화면 세로를 거의 꽉 채움 */
+}
+
+.sim__camera button svg { display: block; margin: auto; }
+
+/* 전체 화면: 재생 영역이 모니터 전체를 채운다 */
+.live__stage:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  border-radius: 0;
+  background: #f7f9fc;
+}
+
+.live__stage:fullscreen .live3d { margin: 0 14px; }
+
+/* ---------- 어두운 관제실 화면 (기본) ---------- */
+
+.live__stage.is-dark {
+  --dk-bg: #111214;
+  --dk-card: #1e1f22;
+  --dk-line: rgba(255, 255, 255, 0.08);
+  --dk-text: #e8e9ec;
+  --dk-muted: #9a9ea6;
+  background: var(--dk-bg);
+}
+
+.live__stage.is-dark .live__tools { color: var(--dk-muted); }
+
+.live__stage.is-dark .live__tools select,
+.live__stage.is-dark .live__tools button,
+.live__stage.is-dark .sim__camera,
+.live__stage.is-dark .sim__camera button {
+  background: var(--dk-card);
+  box-shadow: 0 0 0 1px var(--dk-line);
+  color: var(--dk-text);
+}
+
+.live__stage.is-dark .sim__camera { border-color: var(--dk-line); }
+.live__stage.is-dark .sim__camera button { box-shadow: none; border-color: var(--dk-line); }
+.live__stage.is-dark .sim__camera button:hover,
+.live__stage.is-dark .live__tools button:hover { background: #2c2e33; }
+.live__stage.is-dark .live__tools button.is-on { color: #6ea2ff; }
+
+.live__stage.is-dark .live3d { background: #141517; }
+
+.live__stage.is-dark .live3d__hint { background: rgba(30, 31, 34, 0.9); color: var(--dk-muted); box-shadow: 0 0 0 1px var(--dk-line); }
+
+.live__stage.is-dark .live3d__name { background: rgba(230, 236, 245, 0.92); color: #111214; }
+.live__stage.is-dark .live3d__name.is-active { background: #3b7bff; color: #fff; }
+
+.live__stage.is-dark .playback { background: var(--dk-card); border-color: var(--dk-line); color: var(--dk-text); }
+.live__stage.is-dark .playback__restart,
+.live__stage.is-dark .playback__speed { color: var(--dk-text); }
+.live__stage.is-dark .playback__restart:hover,
+.live__stage.is-dark .playback__speed:hover { background: #2c2e33; }
+.live__stage.is-dark .playback__tick { box-shadow: 0 0 0 1.5px var(--dk-card); }
+.live__stage.is-dark .playback__track input::-webkit-slider-runnable-track {
+  background: linear-gradient(to right, #3b7bff var(--pct), #3a3c42 var(--pct));
+}
+.live__stage.is-dark .playback__track input::-moz-range-track {
+  background: linear-gradient(to right, #3b7bff var(--pct), #3a3c42 var(--pct));
+}
+.live__stage.is-dark .playback__track input::-webkit-slider-thumb { background: var(--dk-card); border-color: #3b7bff; }
+.live__stage.is-dark .playback__track input::-moz-range-thumb { background: var(--dk-card); border-color: #3b7bff; }
+
+.live__stage.is-dark:fullscreen { background: var(--dk-bg); }
+
+/* ---------- 재생바: 이벤트 점은 주황 대신 차분한 회색, 오른쪽 끝에 전체 화면 버튼 ---------- */
+.live__playback .playback__tick { background: #8a94a3; }
+.live__stage.is-dark .live__playback .playback__tick { background: #9a9ea6; }
+.live__playback .playback__right { width: auto; min-width: 172px; }
+.playback__full {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-left: 2px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+}
+.playback__full:hover { background: var(--fs-subtle); }
+.live__stage.is-dark .playback__full { color: var(--dk-text); }
+.live__stage.is-dark .playback__full:hover { background: #2c2e33; }

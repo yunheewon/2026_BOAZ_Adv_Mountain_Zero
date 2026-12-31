@@ -67,6 +67,21 @@ export async function fetchOptimalPlan(result: SimulationResult): Promise<Optima
   return exampleOptimalPlan(result.durationSec)
 }
 
+export interface SignupInput {
+  name: string
+  userId: string
+  password: string
+}
+
+/** 회원가입 — 가입하면 바로 로그인된 상태로 시작 */
+export async function signup(input: SignupInput): Promise<{ name: string }> {
+  // TODO(API): POST `${API_BASE_URL}/api/v1/auth/signup` { name, userId, password }
+  //            → 201 { name, token } · 409 아이디 중복 · 422 입력값 오류
+  pendingRequest('POST /api/v1/auth/signup', { name: input.name, userId: input.userId, hasPassword: input.password.length > 0 })
+  await wait(400)
+  return { name: input.name.trim() }
+}
+
 /** 로그인 */
 export async function login(userId: string, password: string): Promise<{ name: string }> {
   // TODO(API): POST `${API_BASE_URL}/api/v1/auth/login` → { name, token }

@@ -72,28 +72,40 @@
 
 .fs-marker--md .fs-marker__ring { left: 22.5px; top: 17.5px; }
 .fs-marker--md .fs-marker__dot { left: 35px; top: 30px; }
-.fs-marker--md .fs-marker__label { left: 19.5px; top: -0.5px; }
 .fs-marker--sm .fs-marker__ring { left: 21px; top: 15px; }
 .fs-marker--sm .fs-marker__dot { left: 31px; top: 25px; }
-.fs-marker--sm .fs-marker__label { left: 9.5px; top: 0.5px; }
 
 .fs-marker__text {
   position: absolute;
+  box-sizing: border-box;
+  border: 1px solid;
+  border-radius: 5px;
   font-weight: 500;
   white-space: nowrap;
+  transform: translateX(-50%); /* 원 중심 위에 가운데 정렬 */
 }
 
 .fs-marker--md .fs-marker__text {
-  left: 28px;
-  top: 3px;
+  left: 40px;
+  top: 0;
+  height: 22px;
+  padding: 0 7px;
+  border-color: #ed913a;
+  background: #fff8ee;
   font-size: 13px;
+  line-height: 20px;
   color: #935819;
 }
 
 .fs-marker--sm .fs-marker__text {
-  left: 19px;
-  top: 3px;
+  left: 35px;
+  top: 0.5px;
+  height: 19px;
+  padding: 0 8px;
+  border-color: #ee9a44;
+  background: #fff;
   font-size: 12px;
+  line-height: 17px;
   color: #80541e;
 }
 

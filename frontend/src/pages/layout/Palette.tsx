@@ -19,7 +19,7 @@ export function Palette({ onAdd }: { onAdd: (type: ElementType) => void }) {
           <section key={group.id} className="palette__group">
             {i > 0 && <hr className="palette__sep" />}
             <button
-              className="palette__header"
+              className={`palette__header palette__header--${group.id}`}
               aria-expanded={!closed}
               onClick={() => setCollapsed((c) => ({ ...c, [group.id]: !c[group.id] }))}
             >

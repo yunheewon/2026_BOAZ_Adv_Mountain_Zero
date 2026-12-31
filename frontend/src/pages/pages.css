@@ -35,7 +35,7 @@
 
 .wslist__search::placeholder { color: var(--fs-muted); }
 .wslist__search:focus { outline: none; }
-.wslist__toolbar:focus-within { border-color: #b9d6ee; }
+.wslist__toolbar:focus-within { border-color: var(--fs-border-strong); }
 
 .wslist__filter { width: 204px; }
 .wslist__sort { width: 225px; }
@@ -118,7 +118,7 @@
 
 .login-required__body {
   margin-bottom: 14px;
-  color: #3a475a;
+  color: var(--fs-text-2);
   font-size: 13px;
 }
 
@@ -184,6 +184,21 @@
 
 .login__submit { width: 100%; margin-top: 6px; }
 
+/* 로그인 ↔ 회원가입 이동 · 입력 안내 · 오류 */
+.login__switch { color: var(--fs-muted); font-size: 13px; text-align: center; }
+.login__switch a { color: var(--fs-accent); font-weight: 600; text-decoration: none; }
+.login__switch a:hover { text-decoration: underline; }
+.login__field small { color: var(--fs-muted); font-size: 12px; }
+.login__field small.is-error { color: var(--fs-danger-text); }
+.login__field input[aria-invalid='true'] { border-color: var(--fs-danger-text); }
+.login__error {
+  padding: 9px 12px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--fs-danger-text) 12%, transparent);
+  color: var(--fs-danger-text);
+  font-size: 13px;
+}
+
 /* ---------- 템플릿 선택 (디자인 없음) ---------- */
 .templates {
   display: grid;
@@ -211,15 +226,15 @@
   gap: 6px;
   width: 100%;
   padding: 16px 16px 18px;
-  border: 1px solid #d6dee9;
+  border: 1px solid var(--fs-card-border);
   border-radius: 14px;
-  box-shadow: 0 1px 2px rgba(20, 40, 80, 0.05), 0 6px 18px rgba(20, 40, 80, 0.06);
+  box-shadow: var(--fs-shadow-card);
   text-align: left;
   transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
 }
 
 .template:hover {
-  border-color: #b9cbe4;
+  border-color: var(--fs-border-strong);
   box-shadow: 0 2px 4px rgba(20, 40, 80, 0.06), 0 12px 28px rgba(20, 40, 80, 0.1);
   transform: translateY(-2px);
 }
@@ -233,4 +248,4 @@
 
 .template__name { font-size: 16px; font-weight: 600; }
 .template__desc { color: var(--fs-muted); font-size: 13px; }
-.template__size { color: #1f5ed8; font-size: 13px; font-weight: 600; }
+.template__size { color: var(--fs-accent); font-size: 13px; font-weight: 600; }

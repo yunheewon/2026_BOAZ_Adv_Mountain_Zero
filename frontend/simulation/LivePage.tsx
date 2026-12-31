@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { simulate, type LiveResult } from './api'
 import { Button } from '../src/components/Button'
 import { GlobalNav } from '../src/components/GlobalNav'
@@ -10,14 +10,29 @@ import { DEFAULT_CAMERA } from '../src/components/camera'
 import { RiskMarker } from '../src/components/RiskMarker'
 import { fmtClock, usePlayback } from '../src/hooks/usePlayback'
 import { navigate, paths } from '../src/router'
+import { useTheme } from '../src/theme'
 import type { RiskEvent, Workspace } from '../src/types'
 import { LiveMap } from './LiveMap'
+import type { SceneHandle } from './LiveScene3D'
 import { PlaybackBar } from '../src/pages/simulation/PlaybackBar'
 import { LIVE_RISK_LABEL } from './labels'
 import '../src/pages/simulation/simulation.css'
 import './live.css'
 
 type Filter = 'all' | 'near' | 'contact'
+
+// three.js 는 크기가 커서 시뮬레이션 화면에 들어올 때만 불러온다
+const LiveScene3D = lazy(() => import('./LiveScene3D').then(m => ({ default: m.LiveScene3D })))
+
+/** 3D 그래픽(WebGL)을 못 쓰는 PC 에서는 기존 2D 재생으로 보여 준다 */
+const WEBGL = (() => {
+  try {
+    const c = document.createElement('canvas')
+    return !!(c.getContext('webgl2') ?? c.getContext('webgl'))
+  } catch {
+    return false
+  }
+})()
 const FILTERS: Filter[] = ['all', 'near', 'contact']
 
 /** 실시간 엔진 결과 재생 — 예시 시뮬레이션 화면과 같은 구성 (위 요약 · 재생 영역 · 오른쪽 이벤트 패널) */
@@ -41,6 +56,20 @@ export function LivePage({ workspace, result, eventId }: {
   const [error, setError] = useState('')
   const [preview, setPreview] = useState(false)
   const listRef = useRef<HTMLUListElement>(null)
+  const sceneRef = useRef<SceneHandle>(null)
+  const stageRef = useRef<HTMLDivElement>(null)
+  const [full, setFull] = useState(false)
+  // 3D 화면 밝기는 앱 전체 테마(헤더의 라이트 · 다크 전환)를 따른다
+  const { theme } = useTheme()
+  useEffect(() => {
+    const sync = () => setFull(document.fullscreenElement === stageRef.current)
+    document.addEventListener('fullscreenchange', sync)
+    return () => document.removeEventListener('fullscreenchange', sync)
+  }, [])
+  const toggleFull = () => {
+    if (document.fullscreenElement) void document.exitFullscreen()
+    else void stageRef.current?.requestFullscreen()
+  }
 
   const active = preview && trial ? trial : result
   const events = active.events
@@ -60,6 +89,7 @@ export function LivePage({ workspace, result, eventId }: {
     clock.seek(ev.timeSec)
     setSelectedId(ev.id)
     setCamera({ zoom: 1.7, fx: ev.pos.x, fy: ev.pos.y })
+    sceneRef.current?.focus(ev.posM?.x ?? ev.pos.x * workspace.plan.widthM, ev.posM?.y ?? ev.pos.y * workspace.plan.heightM)
   }
   const step = (dir: 1 | -1) => {
     const next = visible[activeIndex < 0 ? (dir > 0 ? 0 : visible.length - 1) : activeIndex + dir]
@@ -112,7 +142,7 @@ export function LivePage({ workspace, result, eventId }: {
             ))}
           </dl>
 
-          <div className="sim__stage live__stage">
+          <div className={`sim__stage live__stage ${WEBGL && theme === 'dark' ? 'is-dark' : ''}`} ref={stageRef}>
             <div className="live__tools">
               <select aria-label="이동 주체" value={id} disabled={testing} onChange={e => {
                 resetTrial()
@@ -126,23 +156,48 @@ export function LivePage({ workspace, result, eventId }: {
               </button>
               <span>{preview ? value : speed} km/h</span>
             </div>
-            <div className="sim__camera">
-              <button aria-label="확대" onClick={() => setCamera({ ...camera, zoom: Math.min(4, camera.zoom * 1.25) })}>+</button>
-              <button aria-label="축소" onClick={() => setCamera({ ...camera, zoom: Math.max(1, camera.zoom / 1.25) })}>−</button>
-              <button aria-label="시점 초기화" onClick={() => setCamera(DEFAULT_CAMERA)}>⤢</button>
-            </div>
-            <MapViewport className="live__scene" alt="작업장 이동 재생"
-              imageWidth={workspace.plan.widthM} imageHeight={workspace.plan.heightM}
-              camera={camera} onCameraChange={setCamera}>
-              <LiveMap workspace={workspace} result={active} time={clock.t} routeId={showRoute ? id : undefined} />
-              {markers.map(ev =>
-                <SceneAnchor key={ev.id} x={ev.pos.x} y={ev.pos.y}>
-                  <RiskMarker id={ev.id} active={ev.id === activeId} onClick={() => jump(ev)} />
-                </SceneAnchor>)}
-            </MapViewport>
+            {WEBGL ? (
+              <>
+                <div className="sim__camera">
+                  <button aria-label="시점 90° 회전" onClick={() => sceneRef.current?.rotate()}>⟳</button>
+                  <button aria-label="확대" onClick={() => sceneRef.current?.zoom(1.35)}>+</button>
+                  <button aria-label="축소" onClick={() => sceneRef.current?.zoom(1 / 1.35)}>−</button>
+                  <button aria-label="시점 초기화" onClick={() => sceneRef.current?.reset()}>⌂</button>
+                </div>
+                <Suspense fallback={<div className="live3d live3d--loading">3D 장면을 불러오는 중…</div>}>
+                  <LiveScene3D ref={sceneRef} workspace={workspace} result={active} time={clock.t}
+                    routeId={showRoute ? id : null} markers={markers} activeId={activeId} onMarker={jump} theme={theme} />
+                </Suspense>
+              </>
+            ) : (
+              <>
+                <div className="sim__camera">
+                  <button aria-label="확대" onClick={() => setCamera({ ...camera, zoom: Math.min(4, camera.zoom * 1.25) })}>+</button>
+                  <button aria-label="축소" onClick={() => setCamera({ ...camera, zoom: Math.max(1, camera.zoom / 1.25) })}>−</button>
+                  <button aria-label="시점 초기화" onClick={() => setCamera(DEFAULT_CAMERA)}>⤢</button>
+                </div>
+                <MapViewport className="live__scene" alt="작업장 이동 재생"
+                  imageWidth={workspace.plan.widthM} imageHeight={workspace.plan.heightM}
+                  camera={camera} onCameraChange={setCamera}>
+                  <LiveMap workspace={workspace} result={active} time={clock.t} routeId={showRoute ? id : undefined} />
+                  {markers.map(ev =>
+                    <SceneAnchor key={ev.id} x={ev.pos.x} y={ev.pos.y}>
+                      <RiskMarker id={ev.id} active={ev.id === activeId} onClick={() => jump(ev)} />
+                    </SceneAnchor>)}
+                </MapViewport>
+              </>
+            )}
             <div className="live__playback">
               <PlaybackBar t={clock.t} duration={active.durationSec} playing={clock.playing} speed={clock.speed}
-                onToggle={toggle} onSeek={clock.seek} onRestart={clock.restart} onSpeed={clock.setSpeed} events={visible} />
+                onToggle={toggle} onSeek={clock.seek} onRestart={clock.restart} onSpeed={clock.setSpeed} events={visible}
+                extra={document.fullscreenEnabled && (
+                  <button className="playback__full" aria-label={full ? '전체 화면 끝내기' : '전체 화면'} title={full ? '전체 화면 끝내기 (Esc)' : '전체 화면'} onClick={toggleFull}>
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+                      <path d={full ? 'M6 1v5H1M10 1v5h5M6 15v-5H1M10 15v-5h5' : 'M1 6V1h5M15 6V1h-5M1 10v5h5M15 10v5h-5'}
+                        stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </button>
+                )} />
             </div>
           </div>
         </div>

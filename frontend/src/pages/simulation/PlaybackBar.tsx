@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Menu } from '../../components/Menu'
 import { Caret } from '../../components/Caret'
 import { fmtClock } from '../../hooks/usePlayback'
@@ -16,10 +17,12 @@ interface PlaybackBarProps {
   onSpeed: (s: number) => void
   events?: RiskEvent[]
   compact?: boolean
+  /** 배속 오른쪽에 붙일 추가 버튼(예: 전체 화면) */
+  extra?: ReactNode
 }
 
 /** Figma "Playback controls" — 재생/일시정지 · 시간 · 타임라인(이동) · 처음부터 · 배속 */
-export function PlaybackBar({ t, duration, playing, speed, onToggle, onSeek, onRestart, onSpeed, events = [], compact }: PlaybackBarProps) {
+export function PlaybackBar({ t, duration, playing, speed, onToggle, onSeek, onRestart, onSpeed, events = [], compact, extra }: PlaybackBarProps) {
   const pct = duration ? (t / duration) * 100 : 0
   return (
     <div className={`playback ${compact ? 'playback--compact' : ''}`} onPointerDown={(e) => e.stopPropagation()}>
@@ -70,6 +73,7 @@ export function PlaybackBar({ t, duration, playing, speed, onToggle, onSeek, onR
               </button>
             )}
           />
+          {extra}
         </div>
       )}
     </div>

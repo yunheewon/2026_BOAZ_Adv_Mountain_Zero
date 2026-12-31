@@ -33,7 +33,7 @@
 .palette__title {
   flex-shrink: 0;
   margin: 0 0 12px 3px;
-  color: #17233e;
+  color: var(--fs-text-strong);
   font-size: 15px;
   font-weight: 700;
 }
@@ -51,7 +51,7 @@
   height: 1px;
   margin: 0 0 8px;
   border: 0;
-  background: #e9eff9;
+  background: var(--fs-subtle);
 }
 
 .palette__header {
@@ -63,13 +63,28 @@
   padding: 0 8px 0 7px;
   border: 0;
   border-radius: 7px;
-  background: #eef3fc;
-  color: #17233e;
+  background: var(--fs-accent-light);
+  color: var(--fs-text-strong);
   font-size: 12.5px;
   font-weight: 700;
 }
 
 .palette__chevron { transition: transform 0.15s; }
+
+/* 카테고리마다 색 점: 서로 확실히 구분되는 색 (구조 회색 · 설비 보라 · 보관 하늘 · 이동 노랑 · 안전 초록) */
+.palette__header > span:first-child { display: flex; align-items: center; gap: 7px; }
+.palette__header > span:first-child::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--palette-dot, var(--fs-muted));
+}
+.palette__header--structure { --palette-dot: #9aa0a8; }
+.palette__header--production { --palette-dot: #9b7cf0; }
+.palette__header--storage { --palette-dot: #38b6f0; }
+.palette__header--movers { --palette-dot: #f4b42a; }
+.palette__header--safety { --palette-dot: #3fb26a; }
 .palette__chevron.is-closed { transform: rotate(180deg); }
 
 .palette__items {
@@ -90,14 +105,14 @@
   width: 100%;
   height: 38px;
   padding: 0 6px;
-  border: 1px solid #e6edf7;
+  border: 1px solid var(--fs-divider);
   border-radius: 8px;
   background: var(--fs-white);
   cursor: grab;
   transition: background-color 0.12s, border-color 0.12s;
 }
 
-.palette__item:hover { background: var(--fs-accent-light); border-color: #c9d8f2; }
+.palette__item:hover { background: var(--fs-accent-light); border-color: var(--fs-border-strong); }
 .palette__item:active { cursor: grabbing; }
 
 .palette__icon {
@@ -116,7 +131,7 @@
   inset: 0;
   display: grid;
   place-items: center;
-  color: #253957;
+  color: var(--fs-text-2);
   font-size: 7.5px;
   font-weight: 700;
 }
@@ -124,7 +139,7 @@
 .palette__label {
   min-width: 0;
   overflow: hidden;
-  color: #1f2c44;
+  color: var(--fs-text-strong);
   font-size: 12px;
   line-height: 1;
   text-overflow: ellipsis;
@@ -173,7 +188,7 @@
   width: 30px;
   height: 17px;
   border-radius: 9px;
-  background: #c9d4e2;
+  background: var(--fs-border);
   transition: background-color 0.15s;
 }
 
@@ -217,7 +232,7 @@
   width: 68px;
   height: 30px;
   padding: 0 8px;
-  border: 1px solid #cfd9e7;
+  border: 1px solid var(--fs-border);
   border-radius: 6px;
   background: var(--fs-white);
   text-align: right;
@@ -245,7 +260,7 @@
   min-width: 0;
   overflow: auto;
   /* 작업장 바깥 영역은 살짝 어둡게, 작업장 경계는 선으로 */
-  background: #f7f9fc;
+  background: var(--fs-surface-2);
   border: 1px solid var(--fs-border);
   border-radius: 12px;
   box-shadow: var(--fs-shadow-card);
@@ -381,7 +396,7 @@
 }
 
 .lel__limit {
-  color: #253957;
+  color: var(--fs-text-2);
   font-weight: 700;
   line-height: 1;
 }
@@ -441,7 +456,7 @@
   top: 3px;
   max-width: calc(100% - 12px);
   overflow: hidden;
-  color: #6f8299;
+  color: var(--fs-muted);
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -573,14 +588,14 @@
   padding: 0 8px;
   text-align: right;
   -moz-appearance: textfield;
-  border: 1px solid #cfd9e7;
+  border: 1px solid var(--fs-border);
   border-radius: 6px;
   background: var(--fs-white);
   font-size: 13px;
 }
 
 .props__value .props__input + .props__input { margin-left: 0; }
-.props__input:hover { border-color: #aebed2; }
+.props__input:hover { border-color: var(--fs-border-strong); }
 .props__input:focus { outline: none; border-color: var(--fs-accent); box-shadow: 0 0 0 2px rgba(31, 94, 216, 0.1); }
 .props__select { width: 96px; text-align: left; }
 
@@ -602,7 +617,7 @@
   margin-top: 6px;
 }
 
-.props__delete { color: #c4472b; }
+.props__delete { color: var(--fs-danger-text); }
 .props__done { width: 97px; height: 32px; }
 
 /* ---------- Simulation settings dialog ---------- */
@@ -643,7 +658,7 @@
 
 .simset__error {
   margin: -8px 0 16px;
-  color: #c4472b;
+  color: var(--fs-danger-text);
   font-size: 13px;
 }
 
@@ -666,9 +681,9 @@
   font-weight: 700;
 }
 
-.props__path-btn:hover { background: #dfe9fb; }
-.props__path-btn--clear { background: #f1f4f8; color: #3b4758; }
-.props__path-btn--clear:hover { background: #e6ebf2; }
+.props__path-btn:hover { background: var(--fs-accent-light); }
+.props__path-btn--clear { background: var(--fs-hover); color: var(--fs-text-2); }
+.props__path-btn--clear:hover { background: var(--fs-divider); }
 
 .lpaths {
   position: absolute;
@@ -717,3 +732,53 @@
 .lpage__viewport.is-pan-ready * { cursor: grab !important; }
 .lpage__viewport.is-pan-ready:active,
 .lpage__viewport.is-pan-ready:active * { cursor: grabbing !important; }
+
+/* ---------- 다크 모드: 배치 도면 · 위험 지도 ----------
+ * 바닥은 카드보다 살짝 밝은 남회색, 요소는 바닥보다 한 단계 밝게 + 선을 진하게 해서 구분 */
+:root[data-theme='dark'] .palette__item { border-color: var(--fs-card-border); background: #1f2023; }
+:root[data-theme='dark'] .palette__item:hover { border-color: var(--fs-border-strong); background: var(--fs-accent-light); }
+
+:root[data-theme='dark'] :is(.lcanvas, .rmap__canvas) {
+  --lel-floor: #1c1d20;
+  --lel-grid: #28292d;
+  --lel-box: #2c2e32;
+  --lel-box-line: #4b4e55;
+  background-color: var(--lel-floor);
+  box-shadow: 0 0 0 1px #3c3e44;
+}
+:root[data-theme='dark'] .lcanvas.has-grid {
+  background-image:
+    linear-gradient(to right, var(--lel-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--lel-grid) 1px, transparent 1px);
+}
+:root[data-theme='dark'] .lel--vehicleAisle { background: #26282b; }
+:root[data-theme='dark'] .lel--walkway { background: #213049; }
+:root[data-theme='dark'] .lel--crossing {
+  background: repeating-linear-gradient(90deg, #c9ccd2 0 5px, #2c2e32 5px 10px);
+  outline-color: #4b4e55;
+}
+:root[data-theme='dark'] :is(.lel--machine, .lel--workbench, .lel--dock, .lel--charger, .lel--agv) {
+  background: var(--lel-box);
+  border-color: var(--lel-box-line);
+}
+:root[data-theme='dark'] .lel--truck { background: #313337; border-color: var(--lel-box-line); }
+:root[data-theme='dark'] .lel--conveyor {
+  background: repeating-linear-gradient(90deg, #34363a 0 8px, #25272a 8px 10px);
+  border-color: var(--lel-box-line);
+}
+:root[data-theme='dark'] .lel--pallet { background: #4a3c2a; border-color: #8a6d45; }
+:root[data-theme='dark'] .lel--waiting { border-color: #6e727b; background: rgba(46, 48, 53, 0.45); }
+:root[data-theme='dark'] .lel--door { background: var(--lel-floor); }
+:root[data-theme='dark'] .lel--wall { background: #a5a8ae; }
+:root[data-theme='dark'] .lel--column { background: #82868d; }
+:root[data-theme='dark'] .lel--oneWay { background: rgba(52, 54, 59, 0.92); }
+:root[data-theme='dark'] .lel--oneWay path { stroke: #c9ccd2; }
+:root[data-theme='dark'] .lel--restricted { background: repeating-linear-gradient(45deg, rgba(240, 80, 70, 0.18) 0 6px, transparent 6px 12px); border-color: #f0564b; }
+:root[data-theme='dark'] .lel__zone-label--restricted { color: #ff8a80; }
+:root[data-theme='dark'] .lel--mirror { background: radial-gradient(circle at 35% 35%, #a5a8ae, #3a3c41); }
+:root[data-theme='dark'] .lel--speedLimit { background: #f4f6f9; }
+:root[data-theme='dark'] .lel--speedLimit .lel__limit { color: #182332; }
+:root[data-theme='dark'] .lel--worker { background: #1f3a29; border-color: #4cb868; }
+:root[data-theme='dark'] :is(.lel__name, .lel__zone-label) { color: #aeb1b8; }
+/* 단색 선 아이콘(도크 · 충전기 · 설비 등)은 밝게 */
+:root[data-theme='dark'] :is(.lel__name img, .lel__small-icon, .lel__worker-icon) { filter: brightness(0) invert(0.8); opacity: 1; }
