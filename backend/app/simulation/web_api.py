@@ -1,8 +1,9 @@
-"""React 배치 → 자동 배차 → Mesa 관찰 모드 → 웹 재생 데이터."""
+"""React 배치 → 자동 배차 → Mesa 예측 주행 → 웹 재생 데이터."""
 
 import math
 from collections import Counter, defaultdict
 from itertools import cycle
+from typing import Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
@@ -13,7 +14,7 @@ from .auto_route import AutoRouter
 from .mesa_engine import WarehouseModel
 from .metrics import analyze
 from .schemas import Agent
-from .warehouse_schema import KINDS, LayoutObject, WarehouseScenario, Zone
+from .warehouse_schema import KINDS, LayoutObject, WarehouseScenario, Zone, motion_options
 
 router = APIRouter(prefix="/api/v1")
 OBJECTS = {
@@ -47,6 +48,14 @@ class Element(BaseModel):
     h: float = Field(gt=0, le=500)
     rotation: float = 0
     maxSpeedKmh: float | None = Field(None, gt=0, le=25)
+    accelerationMps2: float | None = Field(None, gt=0)
+    decelerationMps2: float | None = Field(None, gt=0)
+    reactionTimeS: float | None = Field(None, ge=0)
+    fovDeg: float = Field(120, gt=0, le=360)
+    frontOverhangM: float = Field(0, ge=0)
+    rearOverhangM: float = Field(0, ge=0)
+    loadWidthM: float = Field(0, ge=0)
+    loaded: bool = False
     limitKmh: float | None = Field(None, gt=0)
 
     @property
@@ -61,6 +70,7 @@ class Request(BaseModel):
     gridM: float = Field(ge=0.5, le=10)
     elements: list[Element] = Field(max_length=500)
     durationMin: int = Field(ge=1, le=240)
+    interactionMode: Literal["predictive", "observe", "avoid"] = "predictive"
 
 
 def adapt(data):
@@ -71,7 +81,36 @@ def adapt(data):
         x, y = el.center
         if el.type in KINDS:
             speed = el.maxSpeedKmh or cfg.SPEED_KMH[el.type]
-            agents.append(Agent(el.id, el.type, el.w, el.h, speed / 3.6, 0, ((x, y),)))
+            # 기존 팔레트의 아이콘 크기와 실제 점유 크기를 구분한다.
+            length, width = el.w, el.h
+            if data.interactionMode == "predictive":
+                if el.type == "forklift" and (el.w, el.h) == (2.7, 1.8):
+                    length, width = cfg.SIZE_M["forklift"]
+                elif el.type == "worker":
+                    length = width = 0.5 if (el.w, el.h) == (0.9, 0.9) else max(el.w, el.h)
+            options = {"loaded": el.loaded, "fov_deg": el.fovDeg}
+            for key, val in (
+                ("acceleration_mps2", el.accelerationMps2),
+                ("deceleration_mps2", el.decelerationMps2),
+                ("reaction_time_s", el.reactionTimeS),
+            ):
+                if val is not None:
+                    options[key] = val
+            agents.append(
+                Agent(
+                    el.id,
+                    el.type,
+                    length,
+                    width,
+                    speed / 3.6,
+                    0,
+                    ((x, y),),
+                    front_overhang_m=el.frontOverhangM,
+                    rear_overhang_m=el.rearOverhangM,
+                    load_width_m=el.loadWidthM,
+                    **motion_options(el.type, options),
+                )
+            )
             continue
         if el.rotation % 90:
             raise ValueError(f"{el.label}의 방향을 90° 단위로 조정해 주세요.")
@@ -114,8 +153,8 @@ def adapt(data):
         tuple(zones),
         grid,
         0,
-        False,
-        "observe",
+        True,
+        data.interactionMode,
     )
     return scenario, fixtures
 
@@ -135,7 +174,7 @@ def itinerary(planner):
 def simulate(data):
     scenario, fixtures = adapt(data)
     labels = {el.id: el.label or el.type for el in data.elements}
-    trips = {}
+    trips, planners = {}, {}
 
     def dispatch(key):
         try:
@@ -145,13 +184,14 @@ def simulate(data):
 
     first = {}
     for i, spec in enumerate(scenario.agents):
-        trips[spec.id] = itinerary(AutoRouter(scenario, spec, fixtures, i))
+        planners[spec.id] = AutoRouter(scenario, spec, fixtures, i)
+        trips[spec.id] = itinerary(planners[spec.id])
         first[spec.id] = dispatch(spec.id)
     model = WarehouseModel(scenario, validated_routes=first)
     model.step_duration_s = scenario.dt_s
     rows = model.rows()
     tracks = {a.id: [] for a in scenario.agents}
-    routes = {k: [{"at": 0, "points": v}] for k, v in first.items()}
+    routes = {a.spec.id: [{"at": 0, "points": a.route}] for a in model.movers}
     completed = []
     for _ in range(round(scenario.duration_s / scenario.dt_s)):
         model.step()
@@ -162,10 +202,29 @@ def simulate(data):
             key = mover.spec.id
             completed.append(model.clock_s - routes[key][-1]["at"])
             if model.clock_s < scenario.duration_s:
-                mover.route = dispatch(key)
-                mover.index, mover.state = 1, "moving"
+                path = dispatch(key)
+                if model.predictive:
+                    if mover.spec.kind == "forklift":
+                        station = planners[key].stations.get(path[0])
+                        if station in ("pallet", "shelf", "dock"):
+                            mover.loaded = station != "dock"
+                    mover.set_route(path)
+                else:
+                    mover.route = path
+                    mover.index, mover.state = 1, "moving"
                 routes[key].append({"at": model.clock_s, "points": mover.route})
+    motion = {a.id: [] for a in scenario.agents}
     for row in rows:
+        if model.predictive:
+            motion[row["agent_id"]].append(
+                [
+                    round(row["speed_mps"], 5),
+                    row["state"],
+                    row["direction"],
+                    row["loaded"],
+                    round(row["stopping_distance_m"], 5),
+                ]
+            )
         tracks[row["agent_id"]].append(
             [round(row["x_m"], 4), round(row["y_m"], 4), round(math.degrees(row["heading_rad"]))]
         )
@@ -207,13 +266,17 @@ def simulate(data):
         "durationSec": scenario.duration_s,
         "dt": scenario.dt_s,
         "tracks": tracks,
+        "motion": motion,
+        "interactionMode": scenario.interaction_mode,
         "routes": routes,
         "nearM": scenario.near_distance_m,
         "metrics": {
             "riskEvents": len(events),
             "avgTaskSec": round(sum(completed) / len(completed), 1) if completed else 0,
             "throughput": len(completed),
-            "avgWaitSec": 0,
+            "avgWaitSec": round(
+                sum(getattr(a, "wait_s", 0) for a in model.movers) / len(model.movers), 3
+            ),
         },
         "events": sorted(events, key=lambda e: e["timeSec"]),
         "timeBins": bins,

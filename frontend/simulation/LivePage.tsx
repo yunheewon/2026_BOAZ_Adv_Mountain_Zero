@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { simulate, type LiveResult } from './api'
+import { speedKmh } from './motion'
 import { Button } from '../src/components/Button'
 import { GlobalNav } from '../src/components/GlobalNav'
 import { StageNav } from '../src/components/StageNav'
@@ -29,7 +30,7 @@ export function LivePage({ workspace, result, eventId }: {
   const [id, setId] = useState(movers[0].id)
   const [showRoute, setShowRoute] = useState(true)
   const target = movers.find(e => e.id === id)!
-  const speed = target.maxSpeedKmh ?? (['worker','agv'].includes(target.type) ? 4 : 8)
+  const speed = speedKmh(target)
   const [limit, setLimit] = useState<number | null>(null)
   const value = limit ?? (speed === 1 ? 2 : Math.max(1, Math.round(speed * 0.65)))
   const [trial, setTrial] = useState<LiveResult | null>(null)
@@ -68,7 +69,7 @@ export function LivePage({ workspace, result, eventId }: {
     <div className="page">
       <GlobalNav />
       <StageNav workspace={workspace} stage="simulation" />
-      <PageHeader title="시뮬레이션" subtitle={workspace.name + '  |  ' + (preview ? '속도 시험안' : '기준안') + ' · 2D 관찰 모드'}>
+      <PageHeader title="시뮬레이션" subtitle={workspace.name + '  |  ' + (preview ? '속도 시험안' : '기준안') + (active.interactionMode === 'predictive' ? ' · 2D 예측 주행' : ' · 2D 관찰 모드')}>
         <Button onClick={() => navigate(paths.results(workspace.id))}>기준안 결과 분석</Button>
       </PageHeader>
       <div className="sim live">
@@ -126,7 +127,7 @@ export function LivePage({ workspace, result, eventId }: {
             <p className="live-note">왼쪽에서 이동 주체를 선택하세요. 같은 경로로 다시 계산합니다.</p>
             <div className="live-speed">
               <span>{speed} →</span>
-              <input type="number" aria-label="시험 속도" min={1} max={25} value={value || ''} disabled={testing}
+              <input type="number" aria-label="시험 속도" min={1} max={25} step={0.01} value={value || ''} disabled={testing}
                 onChange={e => { resetTrial(); setLimit(Number(e.target.value)) }} />
               <span>km/h</span>
               <Button variant="primary" onClick={compare} disabled={testing || value === speed || value < 1 || value > 25}>

@@ -3,6 +3,7 @@
 import math
 from dataclasses import dataclass
 
+from . import defaults as cfg
 from .schemas import Agent, number
 
 KINDS = ("forklift", "worker", "truck", "agv")
@@ -71,6 +72,28 @@ def speed_value(raw, name):
     if "speed_kmh" in raw:
         return number(raw["speed_kmh"], name, strict=True) / 3.6
     return number(raw["speed_mps"], name, strict=True)
+
+
+def motion_options(kind, raw):
+    worker = kind == "worker"
+    fov = number(raw.get("fov_deg", 120), "fov_deg", strict=True)
+    if fov > 360:
+        raise ValueError("fov_deg는 360 이하여야 합니다")
+    loaded = raw.get("loaded", False)
+    if not isinstance(loaded, bool):
+        raise ValueError("loaded는 true/false여야 합니다")
+    return dict(
+        acceleration_mps2=number(
+            raw.get("acceleration_mps2", 0.65 if worker else 1), "acceleration_mps2", strict=True
+        ),
+        deceleration_mps2=number(raw.get("deceleration_mps2", 1), "deceleration_mps2", strict=True),
+        reaction_time_s=number(
+            raw.get("reaction_time_s", 0.77 if worker else 1.5), "reaction_time_s"
+        ),
+        fov_deg=fov,
+        turn_radius_m=cfg.TURN_RADIUS_M if kind == "forklift" else 0,
+        loaded=loaded,
+    )
 
 
 def parse_warehouse(data):
@@ -146,19 +169,26 @@ def parse_warehouse(data):
             points.append(point)
         if len(points) < 2 or any(a == b for a, b in zip(points, points[1:])):
             raise ValueError("서로 다른 연속 경유점이 2개 이상 필요합니다")
+        length, breadth = cfg.SIZE_M.get(raw["kind"], (None, None))
+        speed = (
+            speed_value(raw, "agent.speed")
+            if "speed_mps" in raw or "speed_kmh" in raw
+            else cfg.SPEED_KMH[raw["kind"]] / 3.6
+        )
         agents.append(
             Agent(
                 identifier(raw["id"]),
                 raw["kind"],
-                number(raw["length_m"], "length_m", strict=True),
-                number(raw["width_m"], "width_m", strict=True),
-                speed_value(raw, "agent.speed"),
+                number(raw.get("length_m", length), "length_m", strict=True),
+                number(raw.get("width_m", breadth), "width_m", strict=True),
+                speed,
                 number(raw.get("start_time_s", 0), "start_time_s"),
                 tuple(points),
                 route_mode,
                 number(raw.get("front_overhang_m", 0), "front_overhang_m"),
                 number(raw.get("rear_overhang_m", 0), "rear_overhang_m"),
                 number(raw.get("load_width_m", 0), "load_width_m"),
+                **motion_options(raw["kind"], raw),
             )
         )
     if not agents:
@@ -177,8 +207,8 @@ def parse_warehouse(data):
     if not isinstance(priority, bool):
         raise ValueError("pedestrian_priority는 true/false여야 합니다")
     interaction = sim.get("interaction_mode", "observe")
-    if interaction not in ("observe", "avoid"):
-        raise ValueError("interaction_mode은 observe 또는 avoid여야 합니다")
+    if interaction not in ("observe", "avoid", "predictive"):
+        raise ValueError("interaction_mode은 observe, avoid 또는 predictive여야 합니다")
     return WarehouseScenario(
         identifier(data["scenario_id"]),
         duration,

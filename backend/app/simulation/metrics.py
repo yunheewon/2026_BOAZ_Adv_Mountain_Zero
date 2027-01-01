@@ -6,7 +6,7 @@ from itertools import combinations
 
 from .behavior import build_plans
 from .engine import run
-from .geometry import clearance, rectangle
+from .geometry import clearance, rectangle, swept_gap
 from .routing import radius
 
 
@@ -17,6 +17,7 @@ def analyze(scenario, rows=None, *, events_only=False):
         frames.setdefault(row["time_s"], {})[row["agent_id"]] = row
     times = sorted(frames)
     is_mesa = getattr(scenario, "backend", None) == "mesa"
+    predictive = is_mesa and scenario.interaction_mode == "predictive"
     plans = {} if is_mesa else build_plans(scenario)
     events, samples = [], []
     total_exposure = 0.0
@@ -31,6 +32,7 @@ def analyze(scenario, rows=None, *, events_only=False):
             nonlocal current
             if current is not None and (
                 current["duration_s"] + 1e-9 >= scenario.min_event_duration_s
+                or (predictive and current["min_clearance_m"] == 0)
             ):
                 current["event_id"] = f"E-{len(events) + 1:03d}"
                 events.append(current)
@@ -42,10 +44,18 @@ def analyze(scenario, rows=None, *, events_only=False):
                 finish()
                 continue
             # 웹 재생에는 전체 쌍의 원시 표본이 필요 없다. 멀리 떨어진 쌍은 외접원으로 제외한다.
-            if events_only and math.hypot(sa["x_m"] - sb["x_m"], sa["y_m"] - sb["y_m"]) > cutoff:
+            extra = (a.speed_mps + b.speed_mps) * (times[index + 1] - time_s) if predictive else 0
+            if (
+                events_only
+                and math.hypot(sa["x_m"] - sb["x_m"], sa["y_m"] - sb["y_m"]) > cutoff + extra
+            ):
                 finish()
                 continue
-            distance, location = clearance(rectangle(a, sa), rectangle(b, sb))
+            if predictive:
+                nxt = frames[times[index + 1]]
+                distance, location = swept_gap(a, sa, nxt[a.id], b, sb, nxt[b.id])
+            else:
+                distance, location = clearance(rectangle(a, sa), rectangle(b, sb))
             minimum = distance if minimum is None else min(minimum, distance)
             samples.append(
                 {
@@ -117,6 +127,8 @@ def analyze(scenario, rows=None, *, events_only=False):
                 for a, b in zip(track, track[1:])
             )
             done = arrival is not None
+            if predictive:
+                waiting = track[-1]["waiting_time_s"]
         else:
             plan = plans[agent.id]
             arrival = plan.arrival_time_s
@@ -175,9 +187,14 @@ def analyze(scenario, rows=None, *, events_only=False):
             if scenario.interaction_mode == "observe"
             else "주체 간 자동 회피: 직사각형 공간 예약과 작업자 우선 양보, 정체 시 미완료 가능"
         )
+        if predictive:
+            summary["assumptions"][0] = "시야·반응시간·점유시간 기반 양보 및 등가속도 주행"
+            summary["assumptions"][2] = (
+                "작업자는 원, 차량은 포크·돌출부 포함 직사각형. 표본 사이의 이동과 회전은 근사"
+            )
         summary["assumptions"].extend(
             [
-                "직사각형·돌출부·제자리 회전 점유 검사. 실제 후륜 조향·최소 회전반경·제동 모델은 미검증",
+                "실제 후륜 조향 및 차량별 제동 성능은 미검증",
                 "설정한 속도 구역은 유지하며 근접 사건 판정 자체는 정지 명령이 아님",
                 "주체 간 겹침은 기하학적 점유 겹침이며 실제 사고 판정·사고 확률을 의미하지 않음",
             ]

@@ -59,6 +59,13 @@ fs.mkdirSync(out, {recursive:true})
     await page.locator('.sim__event.is-selected').waitFor()
     await button('배치').click()
     await page.locator('.lel--worker').first().click()
+    for (const [name, initial, value] of [['목표 속도','4.68','5'], ['가속도','0.65','0.8'], ['감속도','1','1.2']]) {
+      const input = page.getByRole('dialog').getByLabel(name, {exact:true})
+      assert.equal(await input.inputValue(), initial)
+      await input.fill(value)
+      await input.press('Enter')
+      assert.equal(await input.inputValue(), value)
+    }
     assert.deepEqual(await page.locator('#props-route option').allTextContents(), ['자동 지정'])
     assert.equal(await page.locator('#props-route').inputValue(), '자동 지정')
     await page.getByRole('dialog').getByRole('button',{name:'삭제'}).click()

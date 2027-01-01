@@ -2,6 +2,8 @@ import type { FloorPlan, LayoutElement, SimulationResult } from '../src/types'
 export { uploadFloorPlan } from '../src/api/forksight'
 
 export interface LiveResult extends SimulationResult {
+  interactionMode?: 'predictive' | 'observe' | 'avoid'
+  motion?: Record<string, [speedMps: number, state: string, direction: string, loaded: boolean, stoppingDistanceM: number][]>
   isExample: false
   dt: number
   nearM: number
@@ -34,7 +36,7 @@ export async function simulate(
   const response = await fetch(API_BASE_URL + '/api/v1/simulations', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ widthM, heightM, gridM, elements, durationMin }),
+    body: JSON.stringify({ widthM, heightM, gridM, elements, durationMin, interactionMode: 'predictive' }),
   }).catch(() => { throw new Error('시뮬레이션 서버에 연결할 수 없습니다. FastAPI 실행 상태를 확인하세요.') })
   if (!response.ok) {
     const body = await response.json().catch(() => ({}))

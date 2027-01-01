@@ -5,6 +5,8 @@ import math
 import random
 
 from .defaults import DESTINATIONS
+from .geometry import footprint_extents
+from .motion import rounded_path
 from .routing import Router, radius
 
 DIRECTIONS = ((1, 0), (0, 1), (-1, 0), (0, -1))
@@ -18,12 +20,15 @@ class AutoRouter(Router):
         self.grid = scenario.grid_m
         self.origin = agent.waypoints_m[0]
         self.reach = radius(agent)
+        self.arc_boxes = {}
         self.random = random.Random(scenario.seed + index)
         self.targets = []
+        self.stations = {}
         for element, box in fixtures:
             if element.type not in DESTINATIONS[agent.kind]:
                 continue
             x, y, right, bottom = box
+            first = len(self.targets)
             cx, cy = (x + right) / 2, (y + bottom) / 2
             if element.type in ("dock", "waiting"):
                 self.targets.append((cx, cy))
@@ -31,6 +36,8 @@ class AutoRouter(Router):
             self.targets.extend(
                 [(x - offset, cy), (right + offset, cy), (cx, y - offset), (cx, bottom + offset)]
             )
+            for target in self.targets[first:]:
+                self.stations[self.snap(target)] = element.type
         self.targets = list(
             dict.fromkeys(p for p in map(self.snap, self.targets) if self.can_turn(p))
         )
@@ -68,10 +75,46 @@ class AutoRouter(Router):
             self._turn_cache[p] = self.clear(x - r, y - r, x + r, y + r)
         return self._turn_cache[p]
 
+    def arc_clear(self, point, incoming, outgoing):
+        """직각 코너 안쪽을 가로지르는 회전 경로도 차체·포크 폭까지 검사한다."""
+        key = (point, incoming, outgoing)
+        if key in self._turn_cache:
+            return self._turn_cache[key]
+        pair = incoming, outgoing
+        if pair not in self.arc_boxes:
+            r = self.agent.turn_radius_m
+            start = tuple(-r * u for u in DIRECTIONS[incoming])
+            end = tuple(r * u for u in DIRECTIONS[outgoing])
+            arc = rounded_path([start, (0, 0), end], r)
+            rear, front, w = footprint_extents(self.agent)
+            length = max(rear, front)
+            # 각 현의 방향과 실제 접선의 최대 차이는 2.5도다.
+            pad = 2 * self.reach * math.sin(math.radians(1.25))
+            boxes = []
+            for a, b in zip(arc, arc[1:]):
+                d = math.dist(a, b)
+                c, s = abs(b[0] - a[0]) / d, abs(b[1] - a[1]) / d
+                x, y = c * length + s * w + pad, s * length + c * w + pad
+                boxes.append(
+                    (
+                        min(a[0], b[0]) - x,
+                        min(a[1], b[1]) - y,
+                        max(a[0], b[0]) + x,
+                        max(a[1], b[1]) + y,
+                    )
+                )
+            self.arc_boxes[pair] = boxes
+        x, y = point
+        self._turn_cache[key] = all(
+            self.clear(x + a, y + b, x + c, y + d) for a, b, c, d in self.arc_boxes[pair]
+        )
+        return self._turn_cache[key]
+
     def can_move(self, p, q):
         key = (p, q) if p < q else (q, p)
         if key not in self._segment_cache:
-            a, b = self.agent.length_m / 2, self.agent.width_m / 2
+            rear, front, b = footprint_extents(self.agent)
+            a = max(rear, front)
             if p[0] == q[0]:
                 a, b = b, a
             self._segment_cache[key] = self.clear(
@@ -95,17 +138,23 @@ class AutoRouter(Router):
             )
         self.last = start
         candidates = set(goals)
-        source = (start, incoming)
+        # 회전 호의 양쪽에 접선 구간을 확보한다. 연속 회전에는 반경 두 배가 필요하다.
+        required = (
+            math.ceil(self.agent.turn_radius_m / self.grid)
+            if self.scenario.interaction_mode == "predictive"
+            else 0
+        )
+        source = (start, incoming, 0)
         queue = [(0, 0, source)]
         costs, parent = {source: 0}, {}
         best, score = None, -math.inf
         while queue:
             _, cost, state = heapq.heappop(queue)
-            p, prev = state
+            p, prev, run = state
             if cost > costs[state]:
                 continue
             turn = self.can_turn(p)
-            if p != start and turn:
+            if p != start and turn and run >= 0:
                 if p == goal or p in candidates:
                     best = state
                     break
@@ -121,10 +170,21 @@ class AutoRouter(Router):
                     best = state
                     break
             for direction, (dx, dy) in enumerate(DIRECTIONS):
-                if prev is not None and direction != prev and not turn:
-                    continue
+                bend = prev is not None and direction != prev
+                if bend:
+                    if not turn:
+                        continue
+                    if required and (direction - prev) % 2:
+                        if run < required or not self.arc_clear(p, prev, direction):
+                            continue
+                    elif required and state != source:
+                        continue
                 q = round(p[0] + dx * self.grid, 6), round(p[1] + dy * self.grid, 6)
-                nxt = q, direction
+                nxt = (
+                    q,
+                    direction,
+                    min(required, 1 - required if bend and state != source else run + 1),
+                )
                 new = cost + 1 + (0.15 if prev is not None and prev != direction else 0)
                 if new >= costs.get(nxt, math.inf) or not self.can_move(p, q):
                     continue

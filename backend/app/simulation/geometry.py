@@ -157,3 +157,58 @@ def rotation_envelope(agent, point, heading, target):
     if not pieces:
         return rectangle(agent, {"x_m": point[0], "y_m": point[1], "heading_rad": target}), 0.0
     return convex_hull([p for polygon, _ in pieces for p in polygon]), max(pad for _, pad in pieces)
+
+
+def disc_gap(worker, center, polygon, end):
+    """직선으로 이동하는 작업자 원과 차체 사이의 최소 거리 (차체 상대 좌표계)."""
+    r = worker.width_m / 2
+    segment = (end[0] - center[0], end[1] - center[1])
+    if translating_collision([center], segment, polygon):
+        return 0.0, center
+    edges = list(zip(polygon, polygon[1:] + polygon[:1]))
+    candidates = [(p, closest_on_segment(p, a, b)) for p in (center, end) for a, b in edges]
+    if math.dist(center, end) > 1e-10:
+        candidates.extend((closest_on_segment(q, center, end), q) for q in polygon)
+    p, q = min(candidates, key=lambda pair: math.dist(*pair))
+    gap = max(0.0, math.dist(p, q) - r)
+    return gap, q
+
+
+def swept_gap(a, sa, ea, b, sb, eb):
+    """출력 표본 사이의 상대 이동까지 검사한다. 회전은 2도 이하로 나눠 근사한다."""
+    if b.kind == "worker":
+        a, sa, ea, b, sb, eb = b, sb, eb, a, sa, ea
+
+    def delta(s, e):
+        return (e["heading_rad"] - s["heading_rad"] + math.pi) % (2 * math.pi) - math.pi
+
+    da, db = (0.0 if a.kind == "worker" else delta(sa, ea)), delta(sb, eb)
+    count = max(1, math.ceil(max(abs(da), abs(db)) / math.radians(2)))
+    va = tuple((ea[k] - sa[k]) / count for k in ("x_m", "y_m"))
+    vb = tuple((eb[k] - sb[k]) / count for k in ("x_m", "y_m"))
+    smallest = (math.inf, None)
+    for i in range(count + int(bool(da or db))):
+
+        def pose(s, v, d):
+            return dict(
+                x_m=s["x_m"] + v[0] * i,
+                y_m=s["y_m"] + v[1] * i,
+                heading_rad=s["heading_rad"] + d * i / count,
+            )
+
+        pa, pb = pose(sa, va, da), pose(sb, vb, db)
+        shape = rectangle(b, pb)
+        if a.kind == "worker":
+            start = pa["x_m"], pa["y_m"]
+            end = (start[0] + va[0] - vb[0], start[1] + va[1] - vb[1]) if i < count else start
+            gap, where = disc_gap(a, start, shape, end)
+        else:
+            own = rectangle(a, pa)
+            if i < count and translating_collision(own, va, shape, vb):
+                return 0.0, ((pa["x_m"] + pb["x_m"]) / 2, (pa["y_m"] + pb["y_m"]) / 2)
+            gap, where = clearance(own, shape)
+        if gap < smallest[0]:
+            smallest = gap, where
+        if gap == 0:
+            break
+    return smallest

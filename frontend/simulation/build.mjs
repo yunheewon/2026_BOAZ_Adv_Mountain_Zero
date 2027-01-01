@@ -4,6 +4,9 @@ import { build, normalizePath } from 'vite'
 
 const here = name => normalizePath(fileURLToPath(new URL(name, import.meta.url)))
 const bindings = new Map([
+  [here('../src/pages/TemplatesPage.tsx'), {
+    '../data/example': 'templates.ts',
+  }],
   [here('../src/App.tsx'), {
     './pages/simulation/SimulationPage': 'Screens.tsx',
     './pages/analysis/ResultPage': 'Screens.tsx',
@@ -13,6 +16,7 @@ const bindings = new Map([
     '../../api/forksight': 'api.ts',
     '../../state/AppState': 'workspace.ts',
     './PropertiesPopover': 'AutoProperties.tsx',
+    './geometry': 'motion.ts',
   }],
   [here('../src/pages/layout/PropertiesPopover.tsx'), {
     '../../data/catalog': 'catalog.ts',

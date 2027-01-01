@@ -17,6 +17,12 @@ class Agent:
     front_overhang_m: float = 0.0
     rear_overhang_m: float = 0.0
     load_width_m: float = 0.0
+    acceleration_mps2: float = 1.0
+    deceleration_mps2: float = 1.0
+    reaction_time_s: float = 1.5
+    fov_deg: float = 120.0
+    turn_radius_m: float = 0.0
+    loaded: bool = False
 
 
 @dataclass(frozen=True)
