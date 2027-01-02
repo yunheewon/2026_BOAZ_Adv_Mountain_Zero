@@ -30,7 +30,7 @@ export function PropertiesPopover(props: Props) {
   return <Properties {...props} el={{ ...el, route: ROUTE_OPTIONS[0], maxSpeedKmh: speedKmh(el) }} />
 }
 
-function MotionProperties({ el, side, onChange, onDelete, onClose }: Props) {
+function MotionProperties({ el, side, onChange, onDelete, onClose, onDrawPath }: Props) {
   const item: MotionElement = el
   const worker = el.type === 'worker'
   const change = (patch: Partial<MotionElement>) => onChange(patch)
@@ -69,11 +69,21 @@ function MotionProperties({ el, side, onChange, onDelete, onClose }: Props) {
           v => v > 0 && change({ accelerationMps2: v }))}
         {row('감속도', 'm/s²', item.decelerationMps2 ?? 1, 0.05,
           v => v > 0 && change({ decelerationMps2: v }))}
-        <div className="props__row">
-          <label htmlFor="props-route">이동 경로</label>
-          <select id="props-route" className="props__input props__select">
-            <option>{ROUTE_OPTIONS[0]}</option>
-          </select>
+        <div className="props__row props__row--path">
+          <span className="props__label">이동 경로</span>
+          <span className="props__path">
+            <span className="props__path-state">{el.path?.length ? `직접 지정 · ${el.path.length}개 지점` : '자동'}</span>
+            {onDrawPath && (
+              <button type="button" className="props__path-btn" onClick={onDrawPath}>
+                {el.path?.length ? '다시 그리기' : '동선 그리기'}
+              </button>
+            )}
+            {!!el.path?.length && (
+              <button type="button" className="props__path-btn props__path-btn--clear" onClick={() => onChange({ path: undefined })}>
+                지우기
+              </button>
+            )}
+          </span>
         </div>
       </div>
       <div className="props__actions">

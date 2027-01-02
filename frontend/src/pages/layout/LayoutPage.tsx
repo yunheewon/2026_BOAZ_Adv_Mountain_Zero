@@ -9,7 +9,7 @@ import { runBaselineSimulation, uploadFloorPlan } from '../../api/forksight'
 import { CATALOG_BY_TYPE } from '../../data/catalog'
 import { navigate, paths } from '../../router'
 import { useAppState } from '../../state/AppState'
-import type { ElementType, LayoutElement, Workspace } from '../../types'
+import type { ElementType, FloorPlan, LayoutElement, Workspace } from '../../types'
 import { Palette } from './Palette'
 import { LayoutCanvas } from './LayoutCanvas'
 import { PropertiesPopover } from './PropertiesPopover'
@@ -17,7 +17,12 @@ import { SimSettingsDialog } from './SimSettingsDialog'
 import { createElement, normDeg, round1 } from './geometry'
 import './layout.css'
 
-const ZOOMS = [50, 75, 100, 125, 150, 200]
+/** 확대 비율 (%) — 100% 는 작업장 전체가 화면에 맞는 크기 */
+const ZOOMS = [50, 75, 100, 150, 200, 300, 400, 600, 800, 1200, 1600, 2400]
+const MIN_ZOOM = 50
+/** 최대 확대: 1 m 가 이 픽셀이 될 때까지 (최소 400%) */
+const MAX_PX_PER_M = 60
+const clampNum = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 const HISTORY_LIMIT = 100
 
 /** Figma "03 / 배치 · 빈 작업장" · "04 / 배치 · 편집 중" · "04b / 컴팩트 좌측 요소 목록" */
@@ -31,12 +36,86 @@ export function LayoutPage({ workspace }: { workspace: Workspace }) {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [running, setRunning] = useState(false)
   const [runError, setRunError] = useState<string | null>(null)
+  /** 동선을 그리는 중인 이동 주체와 지금까지 찍은 지점 */
+  const [drawing, setDrawing] = useState<{ id: string; points: { x: number; y: number }[] } | null>(null)
   const [viewRef, view] = useElementSize<HTMLDivElement>()
   const fileRef = useRef<HTMLInputElement>(null)
 
   const { widthM, heightM, gridM } = workspace.plan
   const fit = Math.max(1, Math.min((view.width - 2) / widthM, (view.height - 2) / heightM))
-  const scale = (fit * zoom) / 100
+  const maxZoom = Math.max(400, Math.ceil((MAX_PX_PER_M / fit) * 100))
+  const zoomNow = Math.min(zoom, maxZoom)
+  const scale = (fit * zoomNow) / 100
+
+  // 확대·축소할 때 기준점(마우스 위치)이 화면에서 움직이지 않도록 스크롤을 맞춘다
+  const anchor = useRef<{ mx: number; my: number; cx: number; cy: number } | null>(null)
+  const scaleRef = useRef(scale)
+  const maxZoomRef = useRef(maxZoom)
+  useLayoutEffect(() => {
+    scaleRef.current = scale
+    maxZoomRef.current = maxZoom
+  }, [scale, maxZoom])
+
+  const zoomAt = useCallback(
+    (next: (z: number) => number, cx?: number, cy?: number) => {
+      const node = viewRef.current
+      const canvas = node?.querySelector<HTMLElement>('.lcanvas')
+      if (node && canvas) {
+        const box = node.getBoundingClientRect()
+        const x = cx ?? box.left + box.width / 2
+        const y = cy ?? box.top + box.height / 2
+        const r = canvas.getBoundingClientRect()
+        anchor.current = { mx: (x - r.left) / scaleRef.current, my: (y - r.top) / scaleRef.current, cx: x, cy: y }
+      }
+      setZoom((z) => clampNum(Math.round(next(Math.min(z, maxZoomRef.current))), MIN_ZOOM, maxZoomRef.current))
+    },
+    [viewRef],
+  )
+
+  useLayoutEffect(() => {
+    const a = anchor.current
+    const node = viewRef.current
+    const canvas = node?.querySelector<HTMLElement>('.lcanvas')
+    if (!a || !node || !canvas) return
+    anchor.current = null
+    const r = canvas.getBoundingClientRect()
+    node.scrollLeft += r.left + a.mx * scale - a.cx
+    node.scrollTop += r.top + a.my * scale - a.cy
+  }, [scale, viewRef])
+
+  // Ctrl(⌘)+휠 · 트랙패드 핀치: 마우스 위치 기준 확대. 그냥 휠은 스크롤
+  useEffect(() => {
+    const node = viewRef.current
+    if (!node) return
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return
+      e.preventDefault()
+      const k = Math.abs(e.deltaY) < 40 ? 0.01 : 0.002
+      zoomAt((z) => z * Math.exp(-e.deltaY * k), e.clientX, e.clientY)
+    }
+    node.addEventListener('wheel', onWheel, { passive: false })
+    return () => node.removeEventListener('wheel', onWheel)
+  }, [viewRef, zoomAt])
+
+  // Space+드래그 · 휠 버튼 드래그: 화면 이동
+  const [spaceDown, setSpaceDown] = useState(false)
+  const pan = useRef<{ x: number; y: number; left: number; top: number } | null>(null)
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || (e.target as HTMLElement).closest('input, select, textarea, button')) return
+      e.preventDefault()
+      setSpaceDown(true)
+    }
+    const up = (e: KeyboardEvent) => {
+      if (e.code === 'Space') setSpaceDown(false)
+    }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+    }
+  }, [])
 
   // 배치가 바뀌면 작업장에 저장 (TODO(API): 로그인 상태면 PUT /api/v1/workspaces/:id 로 동기화)
   const elementsRef = useRef(elements)
@@ -65,13 +144,16 @@ export function LayoutPage({ workspace }: { workspace: Workspace }) {
     setElements((list) => list.map((e) => (e.id === id ? { ...e, ...patch } : e)))
   }, [])
 
+  // 작업장 크기를 바꾸기 직전의 배치 → 그때의 작업장 크기 (실행 취소 때 함께 되돌린다)
+  const planBefore = useRef(new WeakMap<LayoutElement[], FloorPlan>())
   const undo = useCallback(() => {
-    setHistory((h) => {
-      if (!h.length) return h
-      setElements(h[h.length - 1])
-      return h.slice(0, -1)
-    })
-  }, [])
+    const last = history.at(-1)
+    if (!last) return
+    setElements(last)
+    setHistory((h) => h.slice(0, -1))
+    const plan = planBefore.current.get(last)
+    if (plan) updateWorkspace(workspace.id, { plan, elements: last })
+  }, [history, updateWorkspace, workspace.id])
 
   const deleteSelected = useCallback(() => {
     if (!selectedId) return
@@ -88,11 +170,30 @@ export function LayoutPage({ workspace }: { workspace: Workspace }) {
     setSelectedId(el.id)
   }
 
+  const finishDrawing = useCallback((extra?: { x: number; y: number }[]) => {
+    setDrawing((d) => {
+      const points = d ? [...d.points, ...(extra ?? [])] : []
+      if (d && points.length) {
+        commit((list) => list.map((x) => (x.id === d.id ? { ...x, path: points } : x)))
+      }
+      return null
+    })
+  }, [commit])
+
   // 단축키: R 회전 · Delete 삭제 · Ctrl+Z 실행 취소 · 방향키 이동 · Esc 선택 해제
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
       if (settingsOpen || t.closest('input, select, textarea')) return
+      // 동선 그리기: Enter 완료 · Backspace 마지막 지점 지우기 · Esc 취소
+      if (drawing) {
+        if (e.key === 'Enter') finishDrawing()
+        else if (e.key === 'Escape') setDrawing(null)
+        else if (e.key === 'Backspace' || e.key === 'Delete') setDrawing({ ...drawing, points: drawing.points.slice(0, -1) })
+        else return
+        e.preventDefault()
+        return
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault()
         undo()
@@ -118,7 +219,7 @@ export function LayoutPage({ workspace }: { workspace: Workspace }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [commit, deleteSelected, selectedId, settingsOpen, undo])
+  }, [commit, deleteSelected, drawing, finishDrawing, selectedId, settingsOpen, undo])
 
   const run = async (durationMin: number) => {
     setRunning(true)
@@ -140,11 +241,34 @@ export function LayoutPage({ workspace }: { workspace: Workspace }) {
     navigate(paths.plan(workspace.id))
   }
 
+  // 작업장 크기를 바꾸면 배치도 전체(요소 위치·크기, 동선)를 같은 비율로 늘리거나 줄인다
   const updatePlanSize = (key: 'widthM' | 'heightM', value: number) => {
     if (!Number.isFinite(value)) return
-    updateWorkspace(workspace.id, {
-      plan: { ...workspace.plan, [key]: Math.min(500, Math.max(1, Math.round(value * 10) / 10)) },
+    const next = Math.min(500, Math.max(1, Math.round(value * 10) / 10))
+    const prev = workspace.plan[key]
+    if (next === prev) return
+    const sx = key === 'widthM' ? next / prev : 1
+    const sy = key === 'heightM' ? next / prev : 1
+    const r2 = (v: number) => Math.round(v * 100) / 100
+    const scaled = elements.map((el) => {
+      // 90°·270° 로 놓인 요소는 너비가 세로 방향이다
+      const turned = Math.round(el.rotation / 90) % 2 !== 0
+      const w = Math.max(0.3, r2(el.w * (turned ? sy : sx)))
+      const h = Math.max(0.3, r2(el.h * (turned ? sx : sy)))
+      const cx = (el.x + el.w / 2) * sx
+      const cy = (el.y + el.h / 2) * sy
+      return {
+        ...el,
+        x: r2(cx - w / 2),
+        y: r2(cy - h / 2),
+        w,
+        h,
+        ...(el.path ? { path: el.path.map((p) => ({ x: r2(p.x * sx), y: r2(p.y * sy) })) } : {}),
+      }
     })
+    planBefore.current.set(elementsRef.current, workspace.plan)
+    commit(() => scaled)
+    updateWorkspace(workspace.id, { plan: { ...workspace.plan, [key]: next }, elements: scaled })
   }
 
   const selected = elements.find((e) => e.id === selectedId) ?? null
@@ -180,12 +304,12 @@ export function LayoutPage({ workspace }: { workspace: Workspace }) {
               <Menu
                 className="ltoolbar__zoom-wrap"
                 align="right"
-                value={String(zoom)}
-                items={ZOOMS.map((z) => ({ value: String(z), label: `${z}%` }))}
-                onSelect={(v) => setZoom(Number(v))}
+                value={String(zoomNow)}
+                items={ZOOMS.filter((z) => z <= maxZoom).map((z) => ({ value: String(z), label: z === 100 ? '100% · 화면 맞춤' : `${z}%` }))}
+                onSelect={(v) => zoomAt(() => Number(v))}
                 trigger={({ toggle }) => (
-                  <Button className="ltoolbar__zoom" onClick={toggle} aria-label="확대 비율">
-                    {zoom}%
+                  <Button className="ltoolbar__zoom" onClick={toggle} aria-label="확대 비율" title="Ctrl(⌘)+휠로 확대·축소 · Space+드래그로 이동">
+                    {zoomNow}%
                     <Caret size={12} />
                   </Button>
                 )}
@@ -203,7 +327,26 @@ export function LayoutPage({ workspace }: { workspace: Workspace }) {
               <span className="lpage__dims-unit">m</span>
             </div>
             <div className="lpage__viewport-wrap">
-            <div className="lpage__viewport" ref={viewRef}>
+            <div
+              className={`lpage__viewport ${spaceDown ? 'is-pan-ready' : ''}`}
+              ref={viewRef}
+              onPointerDownCapture={(e) => {
+                if (!(spaceDown || e.button === 1)) return
+                e.preventDefault()
+                e.stopPropagation()
+                e.currentTarget.setPointerCapture(e.pointerId)
+                pan.current = { x: e.clientX, y: e.clientY, left: e.currentTarget.scrollLeft, top: e.currentTarget.scrollTop }
+              }}
+              onPointerMove={(e) => {
+                const p = pan.current
+                if (!p) return
+                e.currentTarget.scrollLeft = p.left - (e.clientX - p.x)
+                e.currentTarget.scrollTop = p.top - (e.clientY - p.y)
+              }}
+              onPointerUp={() => {
+                pan.current = null
+              }}
+            >
               {view.width > 0 && (
                 <LayoutCanvas
                   widthM={widthM}
@@ -217,6 +360,13 @@ export function LayoutPage({ workspace }: { workspace: Workspace }) {
                   onBeginChange={remember}
                   onChangeElement={patchElement}
                   onDropNew={(type, x, y) => addElement(type, x, y)}
+                  drawing={
+                    drawing && {
+                      ...drawing,
+                      onAdd: (p) => setDrawing((d) => d && { ...d, points: [...d.points, p] }),
+                      onFinish: finishDrawing,
+                    }
+                  }
                 >
                   {empty && (
                     <div className="lcanvas__empty">
@@ -227,7 +377,21 @@ export function LayoutPage({ workspace }: { workspace: Workspace }) {
                 </LayoutCanvas>
               )}
             </div>
-              {selected && (
+              {drawing && (
+                <div className="ldraw" role="status">
+                  <b>{elements.find((e) => e.id === drawing.id)?.label} 동선</b>
+                  <span>누른 채 끌어서 그리기 · 클릭으로 지점 추가 · Enter 완료 · Esc 취소</span>
+                  <div className="ldraw__actions">
+                    <Button size="sm" onClick={() => setDrawing(null)}>
+                      취소
+                    </Button>
+                    <Button size="sm" variant="primary" onClick={() => finishDrawing()} disabled={!drawing.points.length}>
+                      완료
+                    </Button>
+                  </div>
+                </div>
+              )}
+              {selected && !drawing && (
                 <PropertiesPopover
                   key={selected.id}
                   el={selected}
@@ -235,6 +399,7 @@ export function LayoutPage({ workspace }: { workspace: Workspace }) {
                   onChange={(patch) => commit((list) => list.map((e) => (e.id === selected.id ? { ...e, ...patch } : e)))}
                   onDelete={deleteSelected}
                   onClose={() => setSelectedId(null)}
+                  onDrawPath={() => setDrawing({ id: selected.id, points: [] })}
                 />
               )}
             </div>

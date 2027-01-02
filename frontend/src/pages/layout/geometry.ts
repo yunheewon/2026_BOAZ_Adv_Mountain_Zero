@@ -66,6 +66,8 @@ export function createElement(type: ElementType, x: number, y: number, elements:
     rotation: 0,
     ...(item.vehicle ? { maxSpeedKmh: type === 'agv' ? 4 : 8, route: type === 'agv' ? '자동' : '경로 A' } : {}),
     ...(type === 'speedLimit' ? { limitKmh: 10 } : {}),
+    ...(type === 'door' ? { doorUse: 'pedestrian' as const } : {}),
+    ...(type === 'waiting' ? { zoneUse: 'inbound' as const } : {}),
   }
 }
 

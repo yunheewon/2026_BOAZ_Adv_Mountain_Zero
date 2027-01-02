@@ -7,7 +7,7 @@
  * 이 파일의 값은 src/api/forksight.ts 에서만 읽습니다. 결과 API가 연결되면
  * 그 파일의 함수만 바꾸면 되고, 화면 컴포넌트는 그대로 둡니다.
  */
-import type { LayoutElement, OptimalPlan, RecommendedAction, RiskEvent, SimulationResult, Workspace } from '../types'
+import type { LayoutElement, OptimalPlan, ZoneUse, RecommendedAction, RiskEvent, SimulationResult, Workspace } from '../types'
 
 let seq = 0
 const el = (e: Omit<LayoutElement, 'id' | 'rotation'> & { rotation?: number }): LayoutElement => ({
@@ -26,7 +26,8 @@ const walls = (): LayoutElement[] => [
 const aisle = (label: string, x: number, y: number, w: number, h: number) => el({ type: 'vehicleAisle', label, x, y, w, h })
 const walkway = (label: string, x: number, y: number, w: number, h: number) => el({ type: 'walkway', label, x, y, w, h })
 const crossing = (label: string, x: number, y: number, w: number, h: number) => el({ type: 'crossing', label, x, y, w, h })
-const zone = (label: string, x: number, y: number, w: number, h: number) => el({ type: 'waiting', label, x, y, w, h })
+const zone = (label: string, x: number, y: number, w: number, h: number, zoneUse: ZoneUse = 'inbound') =>
+  el({ type: 'waiting', label, x, y, w, h, zoneUse })
 const rack = (label: string, x: number, y: number, w = 10.6, h = 2.4) => el({ type: 'shelf', label, x, y, w, h })
 const pallet = (label: string, x: number, y: number) => el({ type: 'pallet', label, x, y, w: 3, h: 3 })
 const charger = (label: string, x: number, y: number) => el({ type: 'charger', label, x, y, w: 2, h: 2 })
@@ -39,7 +40,7 @@ const forklift = (label: string, x: number, y: number, rotation = 0, route = '�
 const agv = (label: string, x: number, y: number) => el({ type: 'agv', label, x, y, w: 1.6, h: 1.2, maxSpeedKmh: 4, route: '자동' })
 const bump = (label: string, x: number, y: number, w = 0.5, h = 4) => el({ type: 'speedBump', label, x, y, w, h })
 const limit = (label: string, x: number, y: number, kmh = 10) => el({ type: 'speedLimit', label, x, y, w: 1.2, h: 1.2, limitKmh: kmh })
-const bar = (label: string, x: number, y: number, w: number, h: number) => el({ type: 'safetyBar', label, x, y, w, h })
+const fence = (label: string, x: number, y: number, w: number, h: number) => el({ type: 'fence', label, x, y, w, h })
 const column = (label: string, x: number, y: number) => el({ type: 'column', label, x, y, w: 0.6, h: 0.6 })
 
 /**
@@ -111,10 +112,10 @@ const recommendedActions: RecommendedAction[] = [
   },
   {
     id: 'A-bar',
-    title: '보행로 옆에 안전바를 설치하세요.',
-    tag: '안전바',
-    param: { label: '안전바 길이', unit: 'm', value: 12, min: 4, max: 30, step: 1 },
-    describe: (v) => `보행로 양측 · 안전바 ${v} m`,
+    title: '보행로 옆에 분리 펜스를 설치하세요.',
+    tag: '분리 펜스',
+    param: { label: '분리 펜스 길이', unit: 'm', value: 12, min: 4, max: 30, step: 1 },
+    describe: (v) => `보행로 양측 · 분리 펜스 ${v} m`,
     example: { riskEvents: [7, 6], avgTaskSec: [82.7, 82.9], throughput: [42, 42] },
   },
 ]
@@ -127,15 +128,19 @@ export function exampleBaselineResult(durationSec = 600): SimulationResult {
     metrics: { riskEvents: 7, avgTaskSec: 82.7, throughput: 42, avgWaitSec: 18.1 },
     riskByType: { near: 5, contact: 1, collision: 1 },
     events: [
-      { id: 'E-01', timeSec: 78, type: 'near', location: '도크 D1', pos: { x: 0.131, y: 0.362 } },
-      { id: 'E-02', timeSec: 134, type: 'near', location: '중앙 교차로', pos: { x: 0.507, y: 0.472 } },
-      { id: 'E-03', timeSec: 207, type: 'contact', location: '지게차 구역 A', pos: { x: 0.371, y: 0.463 } },
-      { id: 'E-04', timeSec: 249, type: 'near', location: '도크 D2', pos: { x: 0.146, y: 0.587 } },
+      { id: 'E-01', timeSec: 78, type: 'near', location: '도크 D1', pos: { x: 0.131, y: 0.362 }, posM: { x: 6.4, y: 10.5 }, actors: ['지게차 F2', '작업자 W1'] },
+      { id: 'E-02', timeSec: 134, type: 'near', location: '중앙 교차로', pos: { x: 0.507, y: 0.472 }, posM: { x: 35.9, y: 25.1 }, actors: ['지게차 F1', '작업자 W2'] },
+      { id: 'E-03', timeSec: 171, type: 'contact', location: '지게차 구역 A', pos: { x: 0.371, y: 0.463 }, posM: { x: 22.4, y: 25.1 }, actors: ['지게차 F1', '지게차 F2'] },
+      { id: 'E-04', timeSec: 207, type: 'near', location: '도크 D2', pos: { x: 0.146, y: 0.587 }, posM: { x: 6.4, y: 25.1 }, actors: ['지게차 F2', '작업자 W3'] },
+      { id: 'E-05', timeSec: 249, type: 'near', location: '중앙 교차로', pos: { x: 0.515, y: 0.48 }, posM: { x: 35.9, y: 25.1 }, actors: ['지게차 F1', '작업자 W2'] },
+      { id: 'E-06', timeSec: 372, type: 'collision', location: '도크 D2', pos: { x: 0.15, y: 0.6 }, posM: { x: 6.4, y: 25.1 }, actors: ['지게차 F2', '운반 트럭'] },
+      { id: 'E-07', timeSec: 512, type: 'near', location: '중앙 교차로', pos: { x: 0.5, y: 0.465 }, posM: { x: 35.9, y: 25.1 }, actors: ['지게차 F1', '작업자 W2'] },
     ],
     hotspots: [
-      { label: 'E-02 · 중앙 교차로', count: 3, eventId: 'E-02' },
-      { label: 'E-04 · 도크 D2', count: 2, eventId: 'E-04' },
-      { label: '기타 구역', count: 2 },
+      { label: '중앙 교차로', count: 3, eventId: 'E-02' },
+      { label: '도크 D2', count: 2, eventId: 'E-04' },
+      { label: '도크 D1', count: 1, eventId: 'E-01' },
+      { label: '지게차 구역 A', count: 1, eventId: 'E-03' },
     ],
     // 1분 구간별 위험 이벤트 건수 (합계 = metrics.riskEvents)
     timeBins: [0, 1, 2, 1, 1, 0, 1, 0, 1, 0],
@@ -145,8 +150,8 @@ export function exampleBaselineResult(durationSec = 600): SimulationResult {
 
 /** 최적안 재생 화면의 남은 위험 이벤트 예시 */
 export const exampleOptimalEvents: RiskEvent[] = [
-  { id: 'E-01', timeSec: 161, type: 'near', location: '중앙 교차로 근접', pos: { x: 0.507, y: 0.472 } },
-  { id: 'E-02', timeSec: 338, type: 'contact', location: '도크 D2', pos: { x: 0.146, y: 0.587 } },
+  { id: 'E-01', timeSec: 161, type: 'near', location: '중앙 교차로 근접', pos: { x: 0.507, y: 0.472 }, actors: ['지게차 F1', '작업자 W2'] },
+  { id: 'E-02', timeSec: 338, type: 'contact', location: '도크 D2', pos: { x: 0.146, y: 0.587 }, actors: ['지게차 F2', '운반 트럭'] },
 ]
 
 export function exampleOptimalPlan(durationSec = 600): OptimalPlan {
@@ -163,7 +168,7 @@ export function exampleOptimalPlan(durationSec = 600): OptimalPlan {
       { label: 'F1 경로', value: '교차로 → 외곽 통로' },
       { label: '최대 속도', value: '8 → 6 km/h' },
       { label: 'E-02', value: '진입부 방지턱' },
-      { label: '보행로', value: '안전바 12 m' },
+      { label: '보행로', value: '분리 펜스 12 m' },
     ],
     remainingRisk: '교차로 근접 1건',
     events: exampleOptimalEvents,
@@ -194,7 +199,7 @@ export const TEMPLATES: Template[] = [
     size: '60 × 40 m',
     build: () => [
       ...walls(),
-      el({ type: 'door', label: '출입문', x: 28.7, y: 39.2, w: 2.6, h: 0.6 }),
+      el({ type: 'door', doorUse: 'pedestrian', label: '출입문', x: 28.7, y: 39.2, w: 2.6, h: 0.6 }),
       // 지게차 통로: 좌우 순환 통로 + 선반 사이 통로 + 중앙 주 통로 + 도크 앞
       aisle('서측 통로', 0.4, 0.4, 4.6, 15.6),
       aisle('동측 통로', 55, 0.4, 4.6, 15.6),
@@ -223,20 +228,20 @@ export const TEMPLATES: Template[] = [
       column('기둥 3', 27.6, 13.7), column('기둥 4', 31.8, 13.7),
       column('기둥 5', 27.6, 25),
       // 출고: 대기 구역 + 팔레트, 도크 3개
-      zone('출고 대기 구역', 6, 21, 20.5, 9.5),
+      zone('출고 대기 구역', 6, 21, 20.5, 9.5, 'outbound'),
       pallet('팔레트 1', 7, 22.5), pallet('팔레트 2', 11, 22.5), pallet('팔레트 3', 15, 22.5), pallet('팔레트 4', 19, 22.5),
       pallet('팔레트 5', 7, 26.5), pallet('팔레트 6', 11, 26.5), pallet('팔레트 7', 15, 26.5),
       dock('도크 D1', 3, 36, 5.5), dock('도크 D2', 10, 36, 5.5), dock('도크 D3', 17, 36, 5.5),
-      bar('안전바 1', 28.4, 21, 0.4, 10),
-      bar('안전바 2', 31.2, 21, 0.4, 10),
+      fence('분리 펜스 1', 28.4, 21, 0.4, 10),
+      fence('분리 펜스 2', 31.2, 21, 0.4, 10),
       // 포장 작업장
       bench('포장대 1', 34, 22.5), bench('포장대 2', 39, 22.5),
       bench('포장대 3', 34, 26.5), bench('포장대 4', 39, 26.5),
       el({ type: 'conveyor', label: '출고 컨베이어', x: 33.5, y: 30, w: 11.5, h: 1.2 }),
       machine('랩핑기', 47, 22),
-      bar('안전바 3', 54.2, 21, 0.4, 10),
+      fence('분리 펜스 3', 54.2, 21, 0.4, 10),
       // 지게차 충전
-      zone('지게차 충전 구역', 44, 33, 15.6, 6.6),
+      zone('지게차 충전 구역', 44, 33, 15.6, 6.6, 'forkliftWait'),
       charger('충전기 1', 46, 37), charger('충전기 2', 49, 37), charger('충전기 3', 52, 37),
       forklift('F1', 10, 17.1),
       forklift('F2', 40, 4.5, 180, '경로 B'),
@@ -256,7 +261,7 @@ export const TEMPLATES: Template[] = [
     size: '60 × 40 m',
     build: () => [
       ...walls(),
-      el({ type: 'door', label: '출입문', x: 0, y: 20.25, w: 0.6, h: 3 }),
+      el({ type: 'door', doorUse: 'pedestrian', label: '출입문', x: 0, y: 20.25, w: 0.6, h: 3 }),
       // 입고 도크(북) → 입고 대기 → 중앙 통로 → 출고 대기 → 출고 도크(남)
       ...[4, 14, 24, 34, 44].map((x, i) => dock(`입고 D${i + 1}`, x, 0.4)),
       ...[4, 14, 24, 34, 44].map((x, i) => dock(`출고 D${i + 6}`, x, 36)),
@@ -273,19 +278,19 @@ export const TEMPLATES: Template[] = [
       bump('방지턱 2', 32, 16.5),
       limit('속도 제한 1', 52, 6.6),
       limit('속도 제한 2', 6, 32.4),
-      zone('입고 대기 서', 6, 9, 22, 6.5),
-      zone('입고 대기 동', 32.4, 9, 21.6, 6.5),
-      zone('출고 대기 서', 6, 23, 22, 8),
-      zone('출고 대기 동', 32.4, 23, 15.1, 8),
+      zone('입고 대기 A', 6, 9, 22, 6.5),
+      zone('입고 대기 B', 32.4, 9, 21.6, 6.5),
+      zone('출고 대기 A', 6, 23, 22, 8, 'outbound'),
+      zone('출고 대기 B', 32.4, 23, 15.1, 8, 'outbound'),
       ...[7, 11, 15, 19, 23].map((x, i) => pallet(`입고 팔레트 ${i + 1}`, x, 10.5)),
       ...[33.5, 37.5, 41.5, 45.5, 49.5].map((x, i) => pallet(`입고 팔레트 ${i + 6}`, x, 10.5)),
       pallet('출고 팔레트 1', 7, 24.3), pallet('출고 팔레트 2', 11, 24.3), pallet('출고 팔레트 3', 15, 24.3),
       pallet('출고 팔레트 4', 7, 27.8), pallet('출고 팔레트 5', 11, 27.8),
       pallet('출고 팔레트 6', 33.5, 24.3), pallet('출고 팔레트 7', 37.5, 24.3), pallet('출고 팔레트 8', 41.5, 24.3),
       pallet('출고 팔레트 9', 33.5, 27.8),
-      bar('안전바 1', 28.6, 9, 0.4, 6.5), bar('안전바 2', 31.6, 9, 0.4, 6.5),
-      bar('안전바 3', 28.6, 23.5, 0.4, 7.5), bar('안전바 4', 31.6, 23.5, 0.4, 7.5),
-      zone('지게차 충전 구역', 48.5, 23, 5.5, 8),
+      fence('분리 펜스 1', 28.6, 9, 0.4, 6.5), fence('분리 펜스 2', 31.6, 9, 0.4, 6.5),
+      fence('분리 펜스 3', 28.6, 23.5, 0.4, 7.5), fence('분리 펜스 4', 31.6, 23.5, 0.4, 7.5),
+      zone('지게차 충전 구역', 48.5, 23, 5.5, 8, 'forkliftWait'),
       charger('충전기 1', 49.2, 28.6), charger('충전기 2', 51.7, 28.6),
       forklift('F1', 12, 5.1),
       forklift('F2', 40, 5.1, 180, '경로 B'),
@@ -306,7 +311,7 @@ export const TEMPLATES: Template[] = [
     size: '60 × 40 m',
     build: () => [
       ...walls(),
-      el({ type: 'door', label: '출입문', x: 15, y: 39.2, w: 2.6, h: 0.6 }),
+      el({ type: 'door', doorUse: 'pedestrian', label: '출입문', x: 15, y: 39.2, w: 2.6, h: 0.6 }),
       // 원자재 보관 (북서)
       aisle('원자재 통로', 0.4, 0.4, 3.6, 17.6),
       aisle('랙 통로 1', 0.4, 3.6, 14.6, 3.6),
@@ -328,7 +333,7 @@ export const TEMPLATES: Template[] = [
       worker('W1', 21.1, 7.45), worker('W2', 33.1, 7.45), worker('W3', 45.1, 7.45),
       zone('부품 대기 구역', 18, 13, 16, 4.4),
       pallet('부품 팔레트 1', 19, 14.3), pallet('부품 팔레트 2', 23, 14.3), pallet('부품 팔레트 3', 27, 14.3),
-      bar('안전바', 35, 17.4, 14, 0.4),
+      fence('분리 펜스', 35, 17.4, 14, 0.4),
       zone('AGV 충전 구역', 50, 13, 9.6, 4.8),
       charger('AGV 충전기 1', 51, 14.5), charger('AGV 충전기 2', 54, 14.5),
       agv('AGV 1', 30, 19.4),
@@ -342,12 +347,12 @@ export const TEMPLATES: Template[] = [
       // 완제품 출하 (남서)
       aisle('출하 통로', 0.4, 22, 3.6, 14),
       aisle('도크 앞 통로', 0.4, 31.5, 14.2, 4.5),
-      zone('완제품 대기 구역', 4.4, 22, 10.2, 9),
+      zone('완제품 대기 구역', 4.4, 22, 10.2, 9, 'outbound'),
       pallet('완제품 1', 5, 23.3), pallet('완제품 2', 9, 23.3), pallet('완제품 3', 5, 27.3), pallet('완제품 4', 9, 27.3),
       dock('출하 도크', 4, 36),
       // 지게차 충전 (남동)
       aisle('동측 통로', 54, 22, 5.6, 8),
-      zone('지게차 충전 구역', 54, 30, 5.6, 9.6),
+      zone('지게차 충전 구역', 54, 30, 5.6, 9.6, 'forkliftWait'),
       charger('충전기 1', 55, 36.8), charger('충전기 2', 57.4, 36.8),
       forklift('F1', 6, 19),
       forklift('F2', 8, 4.5, 0, '경로 B'),

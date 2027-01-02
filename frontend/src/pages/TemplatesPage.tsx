@@ -22,7 +22,7 @@ export function TemplatesPage() {
   }
 
   return (
-    <div className="page">
+    <div className="page tplpage">
       <GlobalNav />
       <PageHeader title="템플릿 선택" subtitle="자주 쓰는 작업장 구성으로 바로 시작합니다." />
       <ul className="templates">

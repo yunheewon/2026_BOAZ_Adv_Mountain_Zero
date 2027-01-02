@@ -27,19 +27,23 @@ export function LoginPage() {
       <GlobalNav />
       <main className="login">
         <form className="login__card fs-card" onSubmit={submit}>
-          <h1 className="login__title">로그인</h1>
-          <p className="login__lead">저장한 배치와 시뮬레이션 결과를 이어서 볼 수 있습니다.</p>
+          <h1 className="login__title">Forksight 로그인</h1>
+          <p className="login__lead">저장해 둔 작업장과 시뮬레이션 결과를 이어서 확인할 수 있습니다.</p>
           <label className="login__field">
             <span>아이디</span>
-            <input value={id} onChange={(e) => setId(e.target.value)} autoComplete="username" placeholder="운영자" />
+            <input value={id} onChange={(e) => setId(e.target.value)} autoComplete="username" required />
           </label>
           <label className="login__field">
             <span>비밀번호</span>
-            <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" />
+            <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" required />
           </label>
           <Button variant="primary" size="lg" type="submit" disabled={busy} className="login__submit">
             {busy ? '로그인 중…' : '로그인'}
           </Button>
+          <p className="login__switch">
+            계정이 없으신가요?{' '}
+            <a href={`#${paths.signup(query.get('next') ?? undefined)}`}>회원가입</a>
+          </p>
         </form>
       </main>
     </div>

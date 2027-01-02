@@ -5,20 +5,21 @@ import type { ElementType } from '../../types'
 
 export const DRAG_MIME = 'application/x-forksight-element'
 
-/** Figma "Layout element palette / compact 4 columns" (04b) */
+/** 레이아웃 요소 패널 — 2열 가로형 버튼. 제목은 고정하고 목록 전체만 스크롤한다. */
 export function Palette({ onAdd }: { onAdd: (type: ElementType) => void }) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
 
   return (
     <aside className="palette" aria-label="레이아웃 요소">
       <h2 className="palette__title">레이아웃 요소</h2>
+      <div className="palette__list">
       {CATALOG.map((group, i) => {
         const closed = collapsed[group.id]
         return (
           <section key={group.id} className="palette__group">
             {i > 0 && <hr className="palette__sep" />}
             <button
-              className="palette__header"
+              className={`palette__header palette__header--${group.id}`}
               aria-expanded={!closed}
               onClick={() => setCollapsed((c) => ({ ...c, [group.id]: !c[group.id] }))}
             >
@@ -43,7 +44,8 @@ export function Palette({ onAdd }: { onAdd: (type: ElementType) => void }) {
                         e.dataTransfer.effectAllowed = 'copy'
                       }}
                       onClick={() => onAdd(item.type)}
-                      title={`${item.label} — 끌어서 놓거나 눌러서 추가`}
+                      title={item.label}
+                      aria-label={`${item.label} — 끌어서 놓거나 눌러서 추가`}
                     >
                       <span className="palette__icon">
                         <img src={item.icon} alt="" draggable={false} />
@@ -58,6 +60,7 @@ export function Palette({ onAdd }: { onAdd: (type: ElementType) => void }) {
           </section>
         )
       })}
+      </div>
     </aside>
   )
 }

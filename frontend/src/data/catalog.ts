@@ -1,4 +1,4 @@
-import type { ElementType } from '../types'
+import type { DoorUse, ElementType, ZoneUse } from '../types'
 import wall from '../assets/figma/palette/wall.svg'
 import column from '../assets/figma/palette/column.svg'
 import door from '../assets/figma/palette/door.svg'
@@ -18,8 +18,12 @@ import vehicleAisle from '../assets/figma/palette/vehicle-aisle.svg'
 import walkway from '../assets/figma/palette/walkway.svg'
 import crossing from '../assets/figma/palette/crossing.svg'
 import speedLimitRing from '../assets/figma/palette/speed-limit-ring.svg'
-import safetyBar from '../assets/figma/palette/safety-bar.svg'
+import fence from '../assets/figma/palette/safety-bar.svg'
 import speedBump from '../assets/figma/palette/speed-bump.svg'
+import oneWay from '../assets/figma/palette/one-way.svg'
+import stopLine from '../assets/figma/palette/stop-line.svg'
+import restricted from '../assets/figma/palette/restricted.svg'
+import mirror from '../assets/figma/palette/mirror.svg'
 
 export interface CatalogItem {
   type: ElementType
@@ -89,8 +93,12 @@ export const CATALOG: CatalogGroup[] = [
       { type: 'walkway', label: '보행로', icon: walkway, w: 2.5, h: 20, prefix: '보행로 ', layer: 0 },
       { type: 'crossing', label: '횡단 구역', icon: crossing, w: 3, h: 4, prefix: '횡단 구역 ', layer: 0 },
       { type: 'speedLimit', label: '속도 제한', icon: speedLimitRing, w: 1.2, h: 1.2, prefix: '속도 제한 ', layer: 3 },
-      { type: 'safetyBar', label: '안전바', icon: safetyBar, w: 6, h: 0.4, prefix: '안전바 ', layer: 2 },
+      { type: 'fence', label: '분리 펜스', icon: fence, w: 6, h: 0.4, prefix: '분리 펜스 ', layer: 2 },
       { type: 'speedBump', label: '방지턱', icon: speedBump, w: 3, h: 0.5, prefix: '방지턱 ', layer: 1 },
+      { type: 'oneWay', label: '일방통행', icon: oneWay, w: 2.4, h: 1.2, prefix: '일방통행 ', layer: 1 },
+      { type: 'stopLine', label: '정지선', icon: stopLine, w: 4, h: 0.3, prefix: '정지선 ', layer: 1 },
+      { type: 'restricted', label: '출입 제한 구역', icon: restricted, w: 6, h: 4, prefix: '출입 제한 구역 ', layer: 1 },
+      { type: 'mirror', label: '반사경', icon: mirror, w: 0.8, h: 0.8, prefix: '반사경 ', layer: 3 },
     ],
   },
 ]
@@ -99,4 +107,18 @@ export const CATALOG_BY_TYPE: Record<ElementType, CatalogItem> = Object.fromEntr
   CATALOG.flatMap((g) => g.items.map((i) => [i.type, i])),
 ) as Record<ElementType, CatalogItem>
 
+/** 동선을 그릴 수 있는 이동 주체 */
+export const MOVER_TYPES: ReadonlySet<ElementType> = new Set<ElementType>(['forklift', 'worker', 'truck', 'agv'])
+
 export const ROUTE_OPTIONS = ['경로 A', '경로 B', '경로 C', '자동']
+
+/** 출입문·대기 구역의 세부 용도 — 아이콘을 늘리지 않고 속성 창에서 고른다 */
+export const DOOR_USES: { value: DoorUse; label: string }[] = [
+  { value: 'pedestrian', label: '보행자용' },
+  { value: 'vehicle', label: '차량용' },
+]
+export const ZONE_USES: { value: ZoneUse; label: string }[] = [
+  { value: 'inbound', label: '입고' },
+  { value: 'outbound', label: '출고' },
+  { value: 'forkliftWait', label: '지게차 대기' },
+]

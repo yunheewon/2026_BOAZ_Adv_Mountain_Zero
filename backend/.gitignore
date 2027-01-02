@@ -25,4 +25,5 @@ Thumbs.db
 # Data / Results
 data/raw/
 outputs/
+out/
 *.parquet

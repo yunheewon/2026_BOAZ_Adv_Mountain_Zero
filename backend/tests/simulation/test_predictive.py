@@ -193,6 +193,59 @@ def test_web_dispatch_loads_at_shelf_and_unloads_at_dock():
     assert max(m[0] for m in motion if m[3]) == pytest.approx(1)
 
 
+def test_drawn_web_corner_keeps_waypoints_and_acceleration():
+    forklift = dict(
+        id="F",
+        type="forklift",
+        label="F",
+        x=3,
+        y=4.5,
+        w=2,
+        h=1,
+        accelerationMps2=0.5,
+        path=[dict(x=4.5, y=5), dict(x=5, y=5), dict(x=5, y=10)],
+    )
+    auto = dict(id="A", type="forklift", label="A", x=20, y=20, w=2, h=1)
+    request = Request(widthM=30, heightM=30, gridM=1, durationMin=1, elements=[forklift, auto])
+    scenario, _ = adapt(request)
+    assert [m.turn_radius_m for m in scenario.agents] == [0, 2.06]
+    result = simulate(request)
+    assert result["routes"]["F"][0]["points"] == [(4, 5), (4.5, 5), (5, 5), (5, 10)]
+    assert result["motion"]["F"][4][0] == pytest.approx(0.5)
+    assert all(x == 5 or y == 5 for x, y, _ in result["tracks"]["F"])
+
+
+def test_drawn_web_crossing_yields_and_resumes():
+    elements = [
+        dict(
+            id="F",
+            type="forklift",
+            label="F",
+            x=4 - 3.226 / 2,
+            y=14.4,
+            w=3.226,
+            h=1.2,
+            path=[dict(x=26, y=15)],
+        ),
+        dict(
+            id="W", type="worker", label="W", x=14.75, y=1.75, w=0.5, h=0.5, path=[dict(x=15, y=27)]
+        ),
+    ]
+    result = simulate(Request(widthM=30, heightM=30, gridM=1, durationMin=1, elements=elements))
+    for key in ("W", "F"):
+        states = [row[1] for row in result["motion"][key]]
+        assert states.index("reacting") < states.index("braking") < states.index("waiting")
+        assert states.index("waiting") < states.index("completed")
+    assert result["routes"]["W"][1]["at"] < result["routes"]["F"][1]["at"]
+    assert result["riskByType"]["contact"] == 0
+
+
+def test_short_single_drawn_segment_returns_instead_of_starting_a_zero_length_loop():
+    mover = dict(id="F", type="forklift", label="F", x=3, y=4.5, w=2, h=1, path=[dict(x=4.5, y=5)])
+    result = simulate(Request(widthM=20, heightM=20, gridM=1, durationMin=1, elements=[mover]))
+    assert result["routes"]["F"][1]["points"] == [(4.5, 5), (4, 5)]
+
+
 def test_web_inputs_and_profile():
     el = dict(id="F", type="forklift", label="F", x=4, y=4, w=2.7, h=1.8)
     data = dict(widthM=24, heightM=20, gridM=1, durationMin=1, elements=[el])

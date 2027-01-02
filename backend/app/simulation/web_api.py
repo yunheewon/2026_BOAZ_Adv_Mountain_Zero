@@ -1,4 +1,4 @@
-"""React 배치 → 자동 배차 → Mesa 예측 주행 → 웹 재생 데이터."""
+"""React 배치 → 직접 동선 또는 자동 배차 → Mesa 예측 주행 → 웹 재생 데이터."""
 
 import math
 from collections import Counter, defaultdict
@@ -27,6 +27,8 @@ OBJECTS = {
     "conveyor": "conveyor",
     "charger": "workstation",
     "safetyBar": "wall",
+    "fence": "wall",
+    "restricted": "wall",
     "door": "door",
 }
 ZONES = {
@@ -35,6 +37,12 @@ ZONES = {
     "crossing": "crossing",
     "speedLimit": "speed_limit",
 }
+
+
+class Point(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+    x: float
+    y: float
 
 
 class Element(BaseModel):
@@ -57,6 +65,8 @@ class Element(BaseModel):
     loadWidthM: float = Field(0, ge=0)
     loaded: bool = False
     limitKmh: float | None = Field(None, gt=0)
+    # 사용자가 그린 동선. 출발점(요소 중심) 다음에 지날 지점들이며 m 단위다.
+    path: list[Point] | None = Field(None, max_length=200)
 
     @property
     def center(self):
@@ -96,6 +106,10 @@ def adapt(data):
             ):
                 if val is not None:
                     options[key] = val
+            motion = motion_options(el.type, options)
+            if el.path:
+                # 직접 지정한 선의 꼭짓점을 유지하고, 자동 경로에만 회전반경을 적용한다.
+                motion["turn_radius_m"] = 0
             agents.append(
                 Agent(
                     el.id,
@@ -108,7 +122,7 @@ def adapt(data):
                     front_overhang_m=el.frontOverhangM,
                     rear_overhang_m=el.rearOverhangM,
                     load_width_m=el.loadWidthM,
-                    **motion_options(el.type, options),
+                    **motion,
                 )
             )
             continue
@@ -127,7 +141,7 @@ def adapt(data):
             )
             limit = (el.limitKmh or cfg.LIMIT_KMH) / 3.6 if el.type == "speedLimit" else None
             zones.append(Zone(el.id, ZONES[el.type], box, allowed, limit))
-        elif el.type not in {"dock", "waiting", "speedBump"}:
+        elif el.type not in {"dock", "waiting", "speedBump", "oneWay", "stopLine", "mirror"}:
             raise ValueError(f"지원하지 않는 요소입니다. {el.label}")
     n = len(agents)
     if n == 0:
@@ -159,6 +173,25 @@ def adapt(data):
     return scenario, fixtures
 
 
+def drawn_itinerary(start, points, close_m=1.0):
+    """그린 동선을 따라간다. 끝점이 출발점 근처면 같은 방향으로 순환하고, 아니면 왕복한다."""
+    forward = [start]
+    for p in points:
+        if math.dist(p, forward[-1]) > 1e-6:
+            forward.append(p)
+    if len(forward) < 2:
+        raise ValueError("동선에 출발점과 다른 지점을 하나 이상 그려 주세요.")
+    yield forward
+    if len(forward) > 2 and math.dist(forward[-1], start) <= close_m:
+        loop = [forward[-1], *forward[1:]]
+        while True:
+            yield loop
+    back = list(reversed(forward))
+    while True:
+        yield back
+        yield forward
+
+
 def itinerary(planner):
     # 첫 위치는 회전이 어려울 수 있다. 이후 회전 가능한 목적지 사이를 왕복한다.
     path, direction = planner.next_leg(planner.origin)
@@ -182,16 +215,29 @@ def simulate(data):
         except ValueError as exc:
             raise ValueError(f"{labels[key]} · {exc}") from exc
 
+    drawn = {}
+    for el in data.elements:
+        if el.type in KINDS and el.path:
+            for p in el.path:
+                if not (0 <= p.x <= data.widthM and 0 <= p.y <= data.heightM):
+                    raise ValueError(f"{labels[el.id]}의 동선이 작업장 경계를 벗어났습니다.")
+            drawn[el.id] = [(round(p.x, 6), round(p.y, 6)) for p in el.path]
     first = {}
     for i, spec in enumerate(scenario.agents):
-        planners[spec.id] = AutoRouter(scenario, spec, fixtures, i)
-        trips[spec.id] = itinerary(planners[spec.id])
+        if spec.id in drawn:
+            trips[spec.id] = drawn_itinerary(spec.waypoints_m[0], drawn[spec.id])
+        else:
+            planners[spec.id] = AutoRouter(scenario, spec, fixtures, i)
+            trips[spec.id] = itinerary(planners[spec.id])
         first[spec.id] = dispatch(spec.id)
     model = WarehouseModel(scenario, validated_routes=first)
     model.step_duration_s = scenario.dt_s
     rows = model.rows()
     tracks = {a.id: [] for a in scenario.agents}
-    routes = {a.spec.id: [{"at": 0, "points": a.route}] for a in model.movers}
+    routes = {
+        a.spec.id: [{"at": 0, "points": first[a.spec.id] if a.spec.id in drawn else a.route}]
+        for a in model.movers
+    }
     completed = []
     for _ in range(round(scenario.duration_s / scenario.dt_s)):
         model.step()
@@ -204,7 +250,7 @@ def simulate(data):
             if model.clock_s < scenario.duration_s:
                 path = dispatch(key)
                 if model.predictive:
-                    if mover.spec.kind == "forklift":
+                    if mover.spec.kind == "forklift" and key in planners:
                         station = planners[key].stations.get(path[0])
                         if station in ("pallet", "shelf", "dock"):
                             mover.loaded = station != "dock"
@@ -212,7 +258,9 @@ def simulate(data):
                 else:
                     mover.route = path
                     mover.index, mover.state = 1, "moving"
-                routes[key].append({"at": model.clock_s, "points": mover.route})
+                routes[key].append(
+                    {"at": model.clock_s, "points": path if key in drawn else mover.route}
+                )
     motion = {a.id: [] for a in scenario.agents}
     for row in rows:
         if model.predictive:

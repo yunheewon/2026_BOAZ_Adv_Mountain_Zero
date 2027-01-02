@@ -1,35 +1,51 @@
 /*
  * FORKSIGHT design tokens — Figma "00 / 개발 전달 가이드" 기준
- * 배경 #F8FAFD · 카드 #FFFFFF · 선 #DDE5EF · 주요 버튼 #079CF5 · 제목 14–17px · 본문 11–13px
+ * 홈 화면 시안 기준으로 통일: 배경 #FFFFFF · 카드 #FFFFFF + 옅은 그림자 · 선 #D6DEE9 · 주요 색 #1F5ED8
  */
 :root {
-  --fs-background: #f8fafd;
+  --fs-background: #ffffff;
   --fs-white: #ffffff;
-  --fs-border: #dde5ef;
-  --fs-subtle: #f2f5f9;
+  --fs-border: #d6dee9;
+  --fs-subtle: #f4f6fa;
   --fs-text: #182332;
   --fs-muted: #67778b;
-  --fs-accent: #079cf5;
-  --fs-accent-light: #eaf5ff;
+  --fs-accent: #1f5ed8;
+  --fs-accent-light: #edf3fd;
   --fs-warning: #e79835;
   --fs-risk: #ed913a;
 
-  --fs-nav-selected-bg: #ddf2fd;
-  --fs-nav-selected-text: #078fd4;
-  --fs-stage-selected-text: #058ed5;
-  --fs-stage-bg: #f8fbff;
-  --fs-stage-border: #e1eaf5;
-  --fs-outline-border: #c7d6f2;
-  --fs-hero-bg: #f2f8ff;
+  --fs-nav-selected-bg: #edf3fd;
+  --fs-nav-selected-text: #1f5ed8;
+  --fs-stage-selected-text: #1f5ed8;
+  --fs-stage-bg: #ffffff;
+  --fs-stage-border: #e3e8ef;
+  --fs-outline-border: #d0d9e6;
+  --fs-hero-bg: #ffffff;
+
+  /* 화면 테마(라이트/다크)에 따라 바뀌는 보조 색. 라이트 값은 기존 시안 색 그대로 */
+  --fs-text-strong: #11182a;
+  --fs-text-2: #3b4758;
+  --fs-disabled: #a3b0c0;
+  --fs-hover: #f6f8fb;
+  --fs-surface-2: #f7f9fc;
+  --fs-divider: #e8edf3;
+  --fs-border-strong: #b9cbe4;
+  --fs-accent-hover: #1a50bb;
+  --fs-danger-text: #c4472b;
+  --fs-backdrop: rgba(248, 250, 253, 0.72);
+  --fs-topbar-bg: #ffffff;
+  --fs-card-border: #d6dee9;
 
   --fs-shadow-button: 0 3px 3.5px rgba(33, 82, 173, 0.1);
   --fs-shadow-topbar: 0 2px 7px rgba(56, 89, 153, 0.06);
-  --fs-shadow-card: 0 3px 7px rgba(36, 89, 140, 0.09);
+  --fs-shadow-card: 0 1px 2px rgba(20, 40, 80, 0.05), 0 6px 18px rgba(20, 40, 80, 0.06);
 
-  --fs-font: 'Pretendard Variable', Pretendard, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --fs-shadow-pop: 0 8px 24px rgba(33, 62, 110, 0.12);
+
+  --fs-font: 'SUIT Variable', SUIT, system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   font-family: var(--fs-font);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   line-height: normal;
   color: var(--fs-text);
@@ -101,3 +117,69 @@ img {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* ---------- 다크 모드: <html data-theme="dark"> ----------
+ * 관제실처럼 어두운 곳에서 오래 띄워 두는 화면용. 바탕은 푸른 기 없는 중립 회색, 파랑은 포인트(선택 · 버튼 · 링크)에만 */
+:root[data-theme='dark'] {
+  --fs-background: #111214;
+  --fs-white: #1a1b1e;
+  --fs-border: #313338;
+  --fs-subtle: #232428;
+  --fs-text: #e8e9ec;
+  --fs-muted: #8d9199;
+  --fs-accent: #4d8bff;
+  --fs-accent-light: #25272b;
+  --fs-warning: #f0a54b;
+  --fs-risk: #f29a45;
+
+  --fs-nav-selected-bg: #25272b;
+  --fs-nav-selected-text: #7aa8ff;
+  --fs-stage-selected-text: #7aa8ff;
+  --fs-stage-bg: #1a1b1e;
+  --fs-stage-border: #313338;
+  --fs-outline-border: #3a3c42;
+  --fs-hero-bg: #111214;
+
+  --fs-text-strong: #f4f5f7;
+  --fs-text-2: #babdc4;
+  --fs-disabled: #55585f;
+  --fs-hover: #26282c;
+  --fs-surface-2: #151618;
+  --fs-divider: #27292d;
+  --fs-border-strong: #5a5e66;
+  --fs-accent-hover: #3b7bff;
+  --fs-danger-text: #ff8a66;
+  --fs-backdrop: rgba(0, 0, 0, 0.6);
+  --fs-topbar-bg: #151618;
+  --fs-card-border: #3c3e44; /* 카드가 배경과 구분되게 일반 선보다 진하게 */
+
+  --fs-shadow-button: 0 2px 4px rgba(0, 0, 0, 0.3);
+  --fs-shadow-topbar: 0 1px 0 #2a2c30;
+  --fs-shadow-card: 0 0 0 1px #2a2c30, 0 6px 18px rgba(0, 0, 0, 0.25);
+  --fs-shadow-pop: 0 0 0 1px #313338, 0 12px 32px rgba(0, 0, 0, 0.45);
+
+  color-scheme: dark;
+}
+
+/* 예시 장면 · 2D 대체 지도는 색이 고정돼 있어 다크 모드에서도 밝게 유지 */
+:root[data-theme='dark'] :is(.fs-scene, .live-map) {
+  --fs-white: #ffffff;
+  --fs-border: #d6dee9;
+  --fs-subtle: #f4f6fa;
+  --fs-text: #182332;
+  --fs-muted: #67778b;
+  --fs-accent: #1f5ed8;
+  --fs-accent-light: #edf3fd;
+  --fs-text-strong: #11182a;
+  --fs-text-2: #3b4758;
+  color-scheme: light;
+  color: var(--fs-text);
+}
+
+/* 이미지로 넣은 단색 아이콘(운영자 · 펼침 화살표 · 배치 요소 등)은 어두운 배경에서 밝게 */
+:root[data-theme='dark'] :is(.fs-topbar, .fs-stagebar, .palette, .ltoolbar, .wslist, .fs-menu) img:not(.fs-topbar__logo) {
+  filter: brightness(0) invert(0.82);
+}
+
+/* 홈 · 템플릿 화면: 다크에서는 배경을 카드보다 한 단계 어둡게 해서 카드가 떠 보이게 */
+:root[data-theme='dark'] :is(.home, .tplpage) { background: var(--fs-background); }

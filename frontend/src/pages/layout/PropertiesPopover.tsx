@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Button } from '../../components/Button'
-import { CATALOG_BY_TYPE, ROUTE_OPTIONS } from '../../data/catalog'
-import type { LayoutElement } from '../../types'
+import { CATALOG_BY_TYPE, DOOR_USES, MOVER_TYPES, ZONE_USES } from '../../data/catalog'
+import type { DoorUse, LayoutElement, ZoneUse } from '../../types'
 import { normDeg, round1 } from './geometry'
 
 interface PropertiesPopoverProps {
@@ -11,12 +11,14 @@ interface PropertiesPopoverProps {
   onChange: (patch: Partial<LayoutElement>) => void
   onDelete: () => void
   onClose: () => void
+  /** 이동 주체의 동선 그리기 시작 */
+  onDrawPath?: () => void
 }
 
 const round2 = (v: number) => Math.round(v * 100) / 100
 
 /** Figma "Selected object properties" — 캔버스 위 모서리에 뜨는 작은 속성 창 (306px) */
-export function PropertiesPopover({ el, side, onChange, onDelete, onClose }: PropertiesPopoverProps) {
+export function PropertiesPopover({ el, side, onChange, onDelete, onClose, onDrawPath }: PropertiesPopoverProps) {
   const item = CATALOG_BY_TYPE[el.type]
 
   return (
@@ -47,7 +49,6 @@ export function PropertiesPopover({ el, side, onChange, onDelete, onClose }: Pro
           second={{ value: el.h, onCommit: (v) => onChange({ h: Math.max(0.3, round1(v)) }) }}
         />
         {item.vehicle && (
-          <>
             <NumField
               label="최대 속도"
               unit="km/h"
@@ -56,15 +57,58 @@ export function PropertiesPopover({ el, side, onChange, onDelete, onClose }: Pro
               digits={0}
               onCommit={(v) => onChange({ maxSpeedKmh: Math.min(25, Math.max(1, Math.round(v))) })}
             />
-            <div className="props__row">
-              <label htmlFor="props-route">이동 경로</label>
-              <select id="props-route" className="props__input props__select" value={el.route ?? '경로 A'} onChange={(e) => onChange({ route: e.target.value })}>
-                {ROUTE_OPTIONS.map((r) => (
-                  <option key={r}>{r}</option>
-                ))}
-              </select>
-            </div>
-          </>
+        )}
+        {MOVER_TYPES.has(el.type) && (
+          <div className="props__row props__row--path">
+            <span className="props__label">이동 경로</span>
+            <span className="props__path">
+              <span className="props__path-state">{el.path?.length ? `직접 지정 · ${el.path.length}개 지점` : '자동'}</span>
+              {onDrawPath && (
+                <button type="button" className="props__path-btn" onClick={onDrawPath}>
+                  {el.path?.length ? '다시 그리기' : '동선 그리기'}
+                </button>
+              )}
+              {!!el.path?.length && (
+                <button type="button" className="props__path-btn props__path-btn--clear" onClick={() => onChange({ path: undefined })}>
+                  지우기
+                </button>
+              )}
+            </span>
+          </div>
+        )}
+        {el.type === 'door' && (
+          <div className="props__row">
+            <label htmlFor="props-door-use">용도</label>
+            <select
+              id="props-door-use"
+              className="props__input props__select"
+              value={el.doorUse ?? 'pedestrian'}
+              onChange={(e) => onChange({ doorUse: e.target.value as DoorUse })}
+            >
+              {DOOR_USES.map((u) => (
+                <option key={u.value} value={u.value}>
+                  {u.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        {el.type === 'waiting' && (
+          <div className="props__row">
+            <label htmlFor="props-zone-use">용도</label>
+            <select
+              id="props-zone-use"
+              className="props__input props__select"
+              value={el.zoneUse ?? 'inbound'}
+              onChange={(e) => onChange({ zoneUse: e.target.value as ZoneUse })}
+            >
+              {ZONE_USES.map((u) => (
+                <option key={u.value} value={u.value}>
+                  {u.label}
+                </option>
+              ))}
+            </select>
+          </div>
         )}
         {el.type === 'speedLimit' && (
           <NumField

@@ -1,6 +1,6 @@
 import rack from '../../assets/figma/rack.svg'
 import forkliftTop from '../../assets/figma/forklift-top.svg'
-import { CATALOG_BY_TYPE } from '../../data/catalog'
+import { CATALOG_BY_TYPE, ZONE_USES } from '../../data/catalog'
 import type { LayoutElement } from '../../types'
 import type { HandleDir } from './geometry'
 
@@ -25,7 +25,7 @@ export function ElementView({ el, scale, selected, onBodyDown, onHandleDown, onR
 
   return (
     <div
-      className={`lel lel--${el.type} ${selected ? 'is-selected' : ''}`}
+      className={`lel lel--${el.type} ${el.type === 'door' && el.doorUse === 'vehicle' ? 'lel--door-vehicle' : ''} ${selected ? 'is-selected' : ''}`}
       style={{
         left: el.x * scale,
         top: el.y * scale,
@@ -63,7 +63,18 @@ export function ElementView({ el, scale, selected, onBodyDown, onHandleDown, onR
           {wPx >= 76 && <span className="lel__name-text">{el.label}</span>}
         </span>
       )}
-      {el.type === 'waiting' && wPx >= 60 && <span className="lel__zone-label">{el.label}</span>}
+      {el.type === 'waiting' && wPx >= 60 && (
+        <span className="lel__zone-label">
+          {el.label}
+          {wPx >= 110 && ` · ${ZONE_USES.find((u) => u.value === (el.zoneUse ?? 'inbound'))?.label}`}
+        </span>
+      )}
+      {el.type === 'restricted' && wPx >= 60 && <span className="lel__zone-label lel__zone-label--restricted">{el.label}</span>}
+      {el.type === 'oneWay' && (
+        <svg className="lel__arrow" viewBox="0 0 24 12" preserveAspectRatio="none" aria-hidden>
+          <path d="M1 6H21M15 1L21 6L15 11" fill="none" stroke="#253957" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        </svg>
+      )}
       {el.type === 'walkway' && Math.max(wPx, hPx) >= 60 && (
         <span className={`lel__tag lel__tag--walkway ${wPx > hPx ? 'is-horizontal' : ''}`}>{item.label}</span>
       )}

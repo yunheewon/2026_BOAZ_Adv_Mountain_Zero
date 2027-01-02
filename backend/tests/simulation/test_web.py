@@ -64,3 +64,29 @@ def test_speed_limit_zone():
     result = simulate(Request(**data))
     a, b = result["tracks"]["A"][:2]
     assert abs(a[0] - b[0]) + abs(a[1] - b[1]) == result["dt"]
+
+
+def test_drawn_path_is_followed_back_and_forth():
+    path = [dict(x=12, y=6.5), dict(x=12, y=12)]
+    body = layout(element("F1", "forklift", 2.25, 6, 2, 1, maxSpeedKmh=8, path=path))
+    data = client.post("/api/v1/simulations", json=body).json()
+    legs = data["routes"]["F1"]
+    assert legs[0]["points"] == [[3.25, 6.5], [12, 6.5], [12, 12]]
+    assert legs[1]["points"] == list(reversed(legs[0]["points"]))
+    xs = [x for x, _, _ in data["tracks"]["F1"]]
+    assert max(xs) == 12
+
+
+def test_drawn_path_ending_at_start_loops():
+    path = [dict(x=10, y=6.5), dict(x=10, y=12), dict(x=3.25, y=12), dict(x=3.5, y=6.5)]
+    body = layout(element("F1", "forklift", 2.25, 6, 2, 1, maxSpeedKmh=8, path=path))
+    legs = client.post("/api/v1/simulations", json=body).json()["routes"]["F1"]
+    assert len(legs) > 1
+    assert legs[1]["points"][1:] == legs[0]["points"][1:]
+
+
+def test_drawn_path_outside_floor_is_rejected():
+    body = layout(element("F1", "forklift", 2.25, 6, 2, 1, path=[dict(x=40, y=6)]))
+    r = client.post("/api/v1/simulations", json=body)
+    assert r.status_code == 422
+    assert "동선" in r.json()["detail"]

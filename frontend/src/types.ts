@@ -18,8 +18,17 @@ export type ElementType =
   | 'walkway'
   | 'crossing'
   | 'speedLimit'
-  | 'safetyBar'
+  | 'fence'
   | 'speedBump'
+  | 'oneWay'
+  | 'stopLine'
+  | 'restricted'
+  | 'mirror'
+
+/** 출입문 용도 (속성 창에서 선택) */
+export type DoorUse = 'pedestrian' | 'vehicle'
+/** 대기 구역 용도 (속성 창에서 선택) */
+export type ZoneUse = 'inbound' | 'outbound' | 'forkliftWait'
 
 /** 작업장 위 하나의 레이아웃 요소. 좌표·크기 단위는 m, x/y는 회전 전 좌상단. */
 export interface LayoutElement {
@@ -34,8 +43,14 @@ export interface LayoutElement {
   /** 이동 주체(지게차·AGV·트럭)만 사용 */
   maxSpeedKmh?: number
   route?: string
+  /** 이동 주체만 사용 — 사용자가 그린 동선 (m). 출발점은 요소 중심, 이 점들을 차례로 지난다 */
+  path?: { x: number; y: number }[]
   /** 속도 제한 표지만 사용 */
   limitKmh?: number
+  /** 출입문만 사용 */
+  doorUse?: DoorUse
+  /** 대기 구역만 사용 */
+  zoneUse?: ZoneUse
 }
 
 export interface FloorPlan {
@@ -46,6 +61,9 @@ export interface FloorPlan {
   heightM: number
   gridM: number
   rotation: number
+  /** 업로드 도면의 크기를 어떻게 정했는지 (서버 값): dimension_text 도면 치수를 읽음 / object_size 선반 크기로 어림 /
+   *  assumed_wall 벽 두께로 어림 / building_width 사용자가 가로 길이를 알려 줌 */
+  scaleSource?: string
 }
 
 export type WorkspaceStatus = 'ready' | 'editing' | 'done'
@@ -71,6 +89,10 @@ export interface RiskEvent {
   location: string
   /** 장면 이미지 기준 비율 좌표 (0–1) */
   pos: { x: number; y: number }
+  /** 이벤트에 관련된 이동 주체 (예: ['지게차 F1', '작업자 W2']) */
+  actors?: string[]
+  /** 배치도 기준 위치 (m). 결과 분석의 위험 지도에 쓴다 */
+  posM?: { x: number; y: number }
 }
 
 export interface Metrics {
