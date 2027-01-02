@@ -6,7 +6,7 @@ from dataclasses import replace
 import pytest
 from fastapi.testclient import TestClient
 
-from app.simulation.crossings import Window, priority
+from app.simulation.crossings import Window, priority, visible
 from app.simulation.engine import run
 from app.simulation.geometry import swept_gap
 from app.simulation.mesa_engine import WarehouseModel
@@ -174,6 +174,142 @@ def test_oncoming_traffic_accounts_for_closing_speed():
     rows = run(s)
     assert selected(rows, "A", "waiting") and selected(rows, "B", "waiting")
     assert analyze(s, rows)[0]["min_clearance_m"] > 0
+
+
+@pytest.mark.parametrize(
+    "kind,opened", [("wall", False), ("rack", False), ("door", False), ("door", True)]
+)
+def test_sight_blocked_until_clear_of_corner(kind, opened):
+    barrier = dict(id="corner", kind=kind, bounds_m=[8, 8, 11, 11], open=opened)
+    model = WarehouseModel(scene(A, B, objects=[barrier]))
+    a, b = model.movers
+    assert visible(a, b, model.barriers) == visible(b, a, model.barriers) == opened
+    model.step_duration_s = model.warehouse.dt_s
+    for _ in range(24):
+        model.step()
+    assert visible(a, b, model.barriers) and visible(b, a, model.barriers)
+
+
+@pytest.mark.parametrize("dt", [0.25, 0.1])
+def test_follow_slow_leader_then_stop_behind_load(dt):
+    follower = mover("F", "forklift", (3, 15), (26, 15), speed_mps=2, front_overhang_m=0.4)
+    leader = mover("L", "forklift", (10, 15), (24, 15), speed_mps=0.65, rear_overhang_m=0.3)
+    s = scene(follower, leader, dt=dt)
+    rows = run(s)
+    track = [r for r in rows if r["agent_id"] == "F"]
+    assert all(r["state"] == "moving" for r in track if 0 < r["time_s"] < 20)
+    assert track[round(15 / dt)]["speed_mps"] == pytest.approx(0.65, abs=0.01)
+    assert all(abs(p["speed_mps"] - q["speed_mps"]) <= dt + 1e-7 for p, q in zip(track, track[1:]))
+    assert track[-1]["state"] == "waiting" and track[-1]["wait_reason"] == "traffic"
+    assert analyze(s, rows)[0]["min_clearance_m"] >= s.safety_margin_m - 1e-7
+
+
+def test_turning_leader_releases_follower():
+    leader = mover("L", "forklift", (10, 15), (16, 15), (16, 24), speed_mps=0.85)
+    s = scene({**A, "speed_mps": 2}, leader)
+    rows = run(s)
+    summary = analyze(s, rows)[0]
+    assert summary["completed_count"] == 2
+    assert summary["min_clearance_m"] > 0
+    assert max(r["speed_mps"] for r in selected(rows, "A", "moving") if r["x_m"] > 16) == 2
+
+
+def test_narrow_aisle_is_released_after_exit():
+    a = mover("A", "forklift", (3, 15), (20, 15), (20, 26))
+    b = mover("B", "forklift", (27, 15), (10, 15), (10, 4))
+    s = replace(scene(a, b), duration_s=50)
+    rows = run(s)
+    assert not selected(rows, "A", "waiting")
+    waiting = selected(rows, "B", "waiting")
+    assert waiting[0]["x_m"] > 20 + 1.613
+    resumed = next(r for r in selected(rows, "B", "moving") if r["time_s"] > waiting[0]["time_s"])
+    cleared = next(r for r in rows if r["agent_id"] == "A" and r["y_m"] > 18)
+    assert resumed["time_s"] > cleared["time_s"]
+    summary = analyze(s, rows)[0]
+    assert summary["completed_count"] == 2
+    assert summary["min_clearance_m"] >= s.safety_margin_m
+
+
+def test_lateral_room_includes_cargo_and_margin():
+    b = mover("B", "forklift", (26, 16.5), (4, 16.5))
+    assert analyze(scene(A, b))[0]["completed_count"] == 2
+    s = scene({**A, "load_width_m": 1.6}, b)
+    rows = run(s)
+    assert all(r["state"] == "waiting" for r in rows[-2:])
+    assert analyze(s, rows)[0]["min_clearance_m"] >= s.safety_margin_m
+
+
+def test_accelerating_oncoming_vehicles_do_not_force_passage():
+    a = mover("A", "forklift", (3, 15), (26, 15), speed_mps=3)
+    b = mover("B", "forklift", (26, 15), (3, 15), speed_mps=3)
+    s = scene(a, b)
+    rows = run(s)
+    assert all(r["state"] == "waiting" for r in rows[-2:])
+    for key in ("A", "B"):
+        stopped = selected(rows, key, "waiting")[0]["time_s"]
+        assert all(
+            r["state"] == "waiting" for r in rows if r["agent_id"] == key and r["time_s"] >= stopped
+        )
+    assert analyze(s, rows)[0]["min_clearance_m"] >= s.safety_margin_m
+
+
+def test_four_way_cycle_releases_one_at_a_time_regardless_of_input_order():
+    agents = [
+        mover("A", "forklift", (4, 16), (26, 16)),
+        mover("B", "forklift", (14, 4), (14, 26)),
+        mover("C", "forklift", (26, 14), (4, 14)),
+        mover("D", "forklift", (16, 26), (16, 4)),
+    ]
+    s = replace(scene(*agents), duration_s=45)
+    rows = run(s)
+    summary = analyze(s, rows)[0]
+    assert summary["completed_count"] == 4
+    assert summary["min_clearance_m"] >= s.safety_margin_m
+    waits = [selected(rows, key, "waiting") for key in "ABCD"]
+    assert len({group[0]["time_s"] for group in waits}) == 1
+    assert len({group[-1]["time_s"] for group in waits}) == 4
+    other = run(replace(s, agents=s.agents[::-1]))
+    assert sorted(rows, key=lambda r: r["agent_id"]) == sorted(other, key=lambda r: r["agent_id"])
+
+
+def test_pedestrian_priority_with_two_trucks():
+    worker = mover("W", "worker", (17, 2), (17, 27))
+    s = scene(A, B, worker)
+    rows = run(s)
+    summary = analyze(s, rows)[0]
+    assert summary["completed_count"] == 3
+    assert summary["min_clearance_m"] > 0
+    assert (
+        selected(rows, "W", "waiting")[-1]["time_s"] < selected(rows, "A", "waiting")[-1]["time_s"]
+    )
+    assert (
+        selected(rows, "A", "waiting")[-1]["time_s"] < selected(rows, "B", "waiting")[-1]["time_s"]
+    )
+
+
+def test_web_four_way_crossing_resumes_drawn_return_trips():
+    elements = [
+        dict(
+            type="forklift",
+            id=key,
+            label=key,
+            x=x - 1.613,
+            y=y - 0.6,
+            w=3.226,
+            h=1.2,
+            path=[dict(x=end_x, y=end_y)],
+        )
+        for key, x, y, end_x, end_y in [
+            ("A", 4, 16, 26, 16),
+            ("B", 14, 4, 14, 26),
+            ("C", 26, 14, 4, 14),
+            ("D", 16, 26, 16, 4),
+        ]
+    ]
+    result = simulate(Request(widthM=30, heightM=30, gridM=1, durationMin=1, elements=elements))
+    assert result["riskByType"]["contact"] == 0
+    for legs in result["routes"].values():
+        assert legs[1]["points"] == legs[0]["points"][::-1]
 
 
 def test_web_dispatch_loads_at_shelf_and_unloads_at_dock():

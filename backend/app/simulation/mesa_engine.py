@@ -73,6 +73,7 @@ class PredictiveAgent(MovingAgent):
         super().__init__(model, spec, validated_route)
         self.loaded = spec.loaded
         self.wait_s = 0.0
+        self.previous_speed = 0.0
         self.set_route(self.route, initial=True)
         if validated_route is None and spec.turn_radius_m:
             router = Router(model.warehouse, spec)
@@ -92,6 +93,7 @@ class PredictiveAgent(MovingAgent):
         self.index = 1
         self.position_m, self.heading = self.path.pose(0)
         self.brake_at = None
+        self.traffic_holds = set()
         self.wait_reason = ""
         if not initial:
             self.state = "moving"
@@ -109,7 +111,8 @@ class PredictiveAgent(MovingAgent):
         )
         return row
 
-    def move(self, dt, reason):
+    def move(self, dt, reason, speed_cap=math.inf):
+        self.previous_speed = self.speed
         if self.state == "completed":
             return
         now = self.model.clock_s
@@ -121,7 +124,9 @@ class PredictiveAgent(MovingAgent):
             self.brake_at = None
             self.wait_reason = ""
         if self.brake_at is None:
-            distance, self.speed = self.path.move(self.spec, self.progress, self.speed, dt)
+            distance, self.speed = self.path.move(
+                self.spec, self.progress, self.speed, dt, speed_cap=speed_cap
+            )
             self.state = "moving"
         else:
             coast = min(dt, max(0, self.brake_at - now)) if self.speed > EPS else 0.0
@@ -211,9 +216,9 @@ class WarehouseModel(mesa.Model):
         active = self.active()
         if self.predictive:
             # 모든 판단은 같은 프레임에서 끝내고 그 뒤 한꺼번에 움직인다.
-            requests = decide(self, active)
+            requests, speed_caps = decide(self, active)
             for agent in active:
-                agent.move(dt, requests.get(agent))
+                agent.move(dt, requests.get(agent), speed_caps.get(agent, math.inf))
             self.clock_s += dt
             self.activate()
             return

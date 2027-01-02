@@ -7,7 +7,7 @@ from itertools import combinations
 from .defaults import SIMULTANEOUS_S
 from .geometry import footprint_extents
 from .motion import EPS, stopping_distance
-from .routing import intersects_segment, segment_interval
+from .routing import intersects_segment, radius, segment_interval
 
 
 def visible(observer, other, barriers):
@@ -55,6 +55,36 @@ def extents(agent, segment):
     return (front, rear, w) if segment.reverse else (rear, front, w)
 
 
+def shared_aisle(a, b, sa, sb):
+    """반대편 출구에서 서로 다른 길로 빠지는 두 경로의 공용 구간을 한 번에 점유한다."""
+    if math.cos(sa.heading - sb.heading) >= 0:
+        return None
+    ax, ay = math.cos(sa.heading), math.sin(sa.heading)
+    dx, dy = sb.start[0] - sa.start[0], sb.start[1] - sa.start[1]
+    span = dx * ax + dy * ay
+    ra, fa, wa = extents(a, sa)
+    rb, fb, wb = extents(b, sb)
+    if abs(dx * ay - dy * ax) > wa + wb + a.model.warehouse.safety_margin_m:
+        return None
+    if span <= max(sa.length, sb.length) or span >= sa.length + sb.length:
+        return None
+    # 상대가 모퉁이를 돌 공간을 남기고, 차체 뒤끝까지 빠져나가야 해제한다.
+    end_a, end_b = sa.offset + sa.length, sb.offset + sb.length
+    zone_a = Window(
+        sa.offset + span - sb.length - fa - radius(b.spec) - b.spec.turn_radius_m,
+        end_a + ra + wb + a.spec.turn_radius_m,
+    )
+    zone_b = Window(
+        sb.offset + span - sa.length - fb - radius(a.spec) - a.spec.turn_radius_m,
+        end_b + rb + wa + b.spec.turn_radius_m,
+    )
+    if zone_a.exit >= a.path.length or zone_b.exit >= b.path.length:
+        return None
+    if zone_a.entered(a) and zone_b.entered(b):
+        return None  # 양쪽 모두 진입했다면 통과를 강제하지 않고 정면 접근으로 처리
+    return zone_a, zone_b
+
+
 def crossing_windows(a, b, sa, sb):
     """두 진행 구간이 쓸고 가는 띠의 교집합. 표시된 횡단구역이 없어도 예측한다."""
     ax, ay = math.cos(sa.heading), math.sin(sa.heading)
@@ -62,7 +92,7 @@ def crossing_windows(a, b, sa, sb):
     dx, dy = sb.start[0] - sa.start[0], sb.start[1] - sa.start[1]
     cross = ax * by - ay * bx
     if abs(cross) < 1e-7:
-        return None
+        return shared_aisle(a, b, sa, sb)
     ra, fa, wa = extents(a, sa)
     rb, fb, wb = extents(b, sb)
     da = (dx * by - dy * bx) / cross
@@ -71,11 +101,25 @@ def crossing_windows(a, b, sa, sb):
     # 얕은 각도로 가상의 교점이 생긴다. 실제로 지나는 교점만 비교한다.
     if not (-EPS <= da <= sa.length + EPS and -EPS <= db <= sb.length + EPS):
         return None
-    cosine = abs(ax * bx + ay * by)
-    half_a = min((wb + wa * cosine) / abs(cross), wb + sb.length * cosine)
-    half_b = min((wa + wb * cosine) / abs(cross), wa + sa.length * cosine)
+    cosine = ax * bx + ay * by
+    half_a = (wb + wa * abs(cosine)) / abs(cross)
+    half_b = (wa + wb * abs(cosine)) / abs(cross)
     ca, cb = sa.offset + da, sb.offset + db
-    wa, wb = Window(ca - half_a - fa, ca + half_a + ra), Window(cb - half_b - fb, cb + half_b + rb)
+    # 교점 기준 앞뒤 길이를 따로 제한한다. 선분 끝에서 꺾은 앞차가 이미 떠난
+    # 교차로를 계속 점유하거나, 뒤차의 시작점까지 교차로가 연장되는 것을 막는다.
+    left_a, right_a = sorted((-db * cosine, (sb.length - db) * cosine))
+    left_b, right_b = sorted((-da * cosine, (sa.length - da) * cosine))
+
+    def window(agent, seg, center, half, left, right, rear, front, width):
+        turn = agent.spec.turn_radius_m
+        start = max(center - half, center + left - width, seg.offset - turn - width)
+        end = min(center + half, center + right + width, seg.offset + seg.length + turn + width)
+        return Window(start - front, end + rear)
+
+    wa, wb = (
+        window(a, sa, ca, half_a, left_a, right_a, ra, fa, wb),
+        window(b, sb, cb, half_b, left_b, right_b, rb, fb, wa),
+    )
     for box in a.model.crossings:
         x, y = sa.start[0] + da * ax, sa.start[1] + da * ay
         if box[0] <= x <= box[2] and box[1] <= y <= box[3]:
@@ -133,6 +177,13 @@ def upcoming(agent):
 
 
 def conflict(a, b):
+    # 같은 방향의 선행차가 코너에 도착하기 전에는 뒤차의 속도만 조절한다.
+    sa, sb = a.path.at(a.progress), b.path.at(b.progress)
+    if abs(math.sin(sa.heading - sb.heading)) <= 1e-7 and math.cos(sa.heading - sb.heading) > 0:
+        dx, dy = b.position_m[0] - a.position_m[0], b.position_m[1] - a.position_m[1]
+        lateral = abs(dx * math.sin(sa.heading) - dy * math.cos(sa.heading))
+        if lateral <= extents(a, sa)[2] + extents(b, sb)[2] + a.model.warehouse.safety_margin_m:
+            return None
     for sa in upcoming(a):
         for sb in upcoming(b):
             windows = crossing_windows(a, b, sa, sb)
@@ -154,8 +205,15 @@ def conflict(a, b):
     return None
 
 
-def follow(a, b):
-    """동일 통로의 선행 주체 또는 통로를 막고 있는 정지 주체에 대응."""
+def safe_speed(room, reaction, brake):
+    """v * reaction + v² / (2 * brake) ≤ room 을 만족하는 최대 속도."""
+    if room <= EPS:
+        return 0.0
+    return 2 * room / (reaction + math.sqrt(reaction * reaction + 2 * room / brake))
+
+
+def following_limit(a, b):
+    """통로 앞쪽의 장애물에 대한 속도 상한. 0은 반응 후 정지, inf는 제약 없음."""
     sa, sb = a.path.at(a.progress), b.path.at(b.progress)
     h = sa.heading
     dx, dy = b.position_m[0] - a.position_m[0], b.position_m[1] - a.position_m[1]
@@ -165,21 +223,35 @@ def follow(a, b):
     rear_b, front_b, w_b = extents(b, sb)
     c, s = math.cos(sb.heading - h), abs(math.sin(sb.heading - h))
     if s > 1e-7 and b.state not in ("waiting", "completed"):
-        return False
-    if lateral > w + w_b * abs(c) + max(front_b, rear_b) * s:
-        return False
+        return math.inf
+    margin = a.model.warehouse.safety_margin_m
+    if lateral > w + w_b * abs(c) + max(front_b, rear_b) * s + margin:
+        return math.inf
     gap = ahead - front - ((rear_b if c >= 0 else front_b) * abs(c) + w_b * s)
     if gap > sa.offset + sa.length - a.progress or ahead <= EPS:
-        return False
-    if c > 0 and a.speed <= b.speed and b.state not in ("waiting", "completed"):
-        return False
+        return math.inf
+    dt = a.model.step_duration_s
+    if c > 0 and s <= 1e-7 and b.state not in ("waiting", "completed"):
+        # 현재 관측한 뒤끝까지 한 프레임 주행 + 반응 + 제동이 가능한 최대 속도.
+        # 앞차의 내부 제동 성능을 가정하지 않고, 실제 감속은 자신의 감속도로 제한한다.
+        room = gap - margin
+        brake = a.spec.deceleration_mps2
+        limit = safe_speed(room, a.spec.reaction_time_s + dt, brake)
+        if limit < a.speed:
+            # 감속 프레임에서는 목표 속도보다 높은 속도로 일부 구간을 이동한다.
+            limit = safe_speed(room - a.speed * dt, a.spec.reaction_time_s, brake)
+        return limit
+    if b in a.traffic_holds and (b.state in ("waiting", "completed") or (c < 0 and s <= 1e-7)):
+        return 0.0
+    # 가속 중에는 다음 표본에서의 정지거리 증가량도 확보한다.
+    next_speed = min(a.spec.speed_mps, a.speed + a.spec.acceleration_mps2 * dt)
+    required = stopping_distance(a.spec, next_speed) + next_speed * dt + margin
     if c < 0 and s <= 1e-7:
         # 정면 접근 시 상대의 제동 성능을 가정하지 않고 관찰한 접근 속도를 반영한다.
-        if a.wait_reason == "traffic" and b.state == "waiting":
-            return True
-        horizon = a.spec.reaction_time_s + a.speed / (2 * a.spec.deceleration_mps2)
-        gap -= b.speed * (horizon + a.model.step_duration_s)
-    return gap <= approach(a) + EPS
+        horizon = a.spec.reaction_time_s + next_speed / (2 * a.spec.deceleration_mps2)
+        closing = b.speed + max(0, b.speed - b.previous_speed)
+        gap -= closing * (horizon + dt)
+    return 0.0 if gap <= required + EPS else math.inf
 
 
 @dataclass
@@ -214,9 +286,52 @@ class Encounter:
         return {b if self.first is a else a}
 
 
+def resolve_cycle(blockers, traffic):
+    """실제로 정지한 지게차끼리의 순환 양보만 해소한다. 외부 대기 사유는 유지한다."""
+    stopped = {
+        x
+        for x in blockers
+        if x.state == "waiting" and x.spec.kind == "forklift" and x not in traffic
+    }
+    if len(stopped) < 2:
+        return
+    # 진입 전이며 양측이 서로 인지한 관계만 순서를 바꿀 수 있다.
+    graph = {}
+    for x in stopped:
+        edges = blockers[x]
+        if all(
+            y in stopped
+            and e.seen_a
+            and e.seen_b
+            and not e.wa.entered(e.a)
+            and not e.wb.entered(e.b)
+            for y, e in edges.items()
+        ):
+            graph[x] = edges
+    for first in sorted(graph, key=lambda x: x.spec.id):
+        # first가 기다리는 모든 상대가 역으로 first를 기다릴 때만 우선권을 준다.
+        waiting = {first}
+        while True:
+            more = {x for x, edges in graph.items() if waiting.intersection(edges)} - waiting
+            if not more:
+                break
+            waiting.update(more)
+        if graph[first].keys() <= waiting:
+            for other, event in blockers.pop(first).items():
+                event.first = first
+                blockers[other][first] = event
+            return
+
+
 def decide(model, active):
-    requests = {}
-    for a, b in combinations(active, 2):
+    blockers, traffic, speed_caps = {}, {}, {}
+
+    def record(event, braking):
+        for x in braking:
+            other = event.b if x is event.a else event.a
+            blockers.setdefault(x, {})[other] = event
+
+    for a, b in combinations(sorted(active, key=lambda x: x.spec.id), 2):
         if a.spec.kind == b.spec.kind == "worker":
             continue
         if a.spec.kind not in ("worker", "forklift") or b.spec.kind not in ("worker", "forklift"):
@@ -226,7 +341,7 @@ def decide(model, active):
         if event is not None:
             braking = event.requests(model.barriers)
             if braking is not None:
-                requests.update(dict.fromkeys(braking, "crossing_priority"))
+                record(event, braking)
                 continue
             del model.encounters[key]
         sees_a = a.state != "completed" and visible(a, b, model.barriers)
@@ -236,8 +351,12 @@ def decide(model, active):
         windows = conflict(a, b)
         if windows is None:
             for x, y, seen in ((a, b, sees_a), (b, a, sees_b)):
-                if seen and follow(x, y):
-                    requests.setdefault(x, "traffic")
+                if seen:
+                    limit = following_limit(x, y)
+                    if limit == 0:
+                        traffic.setdefault(x, set()).add(y)
+                    elif limit < x.spec.speed_mps:
+                        speed_caps[x] = min(limit, speed_caps.get(x, math.inf))
             continue
         wa, wb = windows
         pedestrian = model.warehouse.pedestrian_priority and "worker" in (a.spec.kind, b.spec.kind)
@@ -251,5 +370,10 @@ def decide(model, active):
             first = b if sees_a else a
         event = Encounter(a, b, wa, wb, first, pedestrian, sees_a, sees_b)
         model.encounters[key] = event
-        requests.update(dict.fromkeys(event.requests(model.barriers), "crossing_priority"))
-    return requests
+        record(event, event.requests(model.barriers))
+    resolve_cycle(blockers, traffic)
+    for x in active:
+        x.traffic_holds = traffic.get(x, set())
+    requests = dict.fromkeys(traffic, "traffic")
+    requests.update(dict.fromkeys(blockers, "crossing_priority"))
+    return requests, speed_caps

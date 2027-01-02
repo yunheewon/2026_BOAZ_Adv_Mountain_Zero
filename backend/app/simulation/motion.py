@@ -147,9 +147,9 @@ class Path:
         pos = shift(seg.start, seg.heading, distance - seg.offset)
         return pos, delta_angle(0, seg.heading + (math.pi if seg.reverse else 0))
 
-    def move(self, spec, pos, speed, dt, reacting=False):
+    def move(self, spec, pos, speed, dt, reacting=False, speed_cap=math.inf):
         end = self.stops[bisect_right(self.stops, pos + EPS)]
-        cap = spec.speed_mps
+        cap = min(spec.speed_mps, speed_cap)
         goal, target = end, 0
         for start, finish, limit in self.limits:
             if finish <= pos + EPS or start >= end:
@@ -187,7 +187,7 @@ class Path:
                     lo = t
                 else:
                     hi = t
-            more, v = self.move(spec, goal, v, dt - hi, reacting)
+            more, v = self.move(spec, goal, v, dt - hi, reacting, speed_cap)
             x = goal - pos + more
         if x >= end - pos - EPS:
             return end - pos, 0.0

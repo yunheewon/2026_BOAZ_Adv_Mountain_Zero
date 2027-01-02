@@ -2,6 +2,7 @@
 
 SEED = 42
 DT_S = 0.25
+SAFETY_MARGIN_M = 0.2
 NEAR_M = 1.0
 MIN_EVENT_S = 0.25
 SPEED_KMH = {"forklift": 3.6, "worker": 4.68, "truck": 8, "agv": 4}
