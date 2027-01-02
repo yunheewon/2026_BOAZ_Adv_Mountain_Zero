@@ -222,7 +222,7 @@ def parse_warehouse(data):
         tuple(objects),
         tuple(zones),
         grid,
-        number(sim.get("safety_margin_m", 0.2), "safety_margin_m"),
+        number(sim.get("safety_margin_m", cfg.SAFETY_MARGIN_M), "safety_margin_m"),
         priority,
         interaction_mode=interaction,
     )

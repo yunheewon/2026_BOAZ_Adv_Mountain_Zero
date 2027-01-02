@@ -166,7 +166,7 @@ def adapt(data):
         tuple(objects),
         tuple(zones),
         grid,
-        0,
+        cfg.SAFETY_MARGIN_M if data.interactionMode == "predictive" else 0,
         True,
         data.interactionMode,
     )
