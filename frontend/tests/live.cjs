@@ -61,6 +61,13 @@ fs.mkdirSync(out, {recursive:true})
     await button('배치').click()
     await page.locator('.lel--worker').first().click()
     await button('동선 그리기').waitFor()
+    for (const [name, initial, value] of [['목표 속도','4.68','5'], ['가속도','0.65','0.8'], ['감속도','1','1.2']]) {
+      const input = page.getByRole('dialog').getByLabel(name, {exact:true})
+      assert.equal(await input.inputValue(), initial)
+      await input.fill(value)
+      await input.press('Enter')
+      assert.equal(await input.inputValue(), value)
+    }
     await page.getByRole('dialog').getByRole('button',{name:'삭제'}).click()
     await page.locator('.fs-stagebar__stage--results:disabled').waitFor()
     assert.deepEqual(errors,[])

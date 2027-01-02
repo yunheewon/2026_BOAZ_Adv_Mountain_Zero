@@ -87,5 +87,8 @@ def save_results(output, data, scenario, rows, summary, events, samples, *, rout
     }.items():
         write_json(output / f"{name}.json", value)
     for name, records in (("trajectories", rows), ("actions", behavior_changes(rows))):
-        write_csv(output / f"{name}.csv", records, COLUMNS[name])
+        columns = COLUMNS[name]
+        if name == "trajectories" and getattr(scenario, "interaction_mode", None) == "predictive":
+            columns += ("direction", "loaded", "stopping_distance_m", "waiting_time_s")
+        write_csv(output / f"{name}.csv", records, columns)
     save_replay(output, scenario, rows, events, samples, summary, routes=routes)

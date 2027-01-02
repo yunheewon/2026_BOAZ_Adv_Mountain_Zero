@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { simulate, type LiveResult } from './api'
+import { speedKmh } from './motion'
 import { Button } from '../src/components/Button'
 import { GlobalNav } from '../src/components/GlobalNav'
 import { StageNav } from '../src/components/StageNav'
@@ -48,7 +49,7 @@ export function LivePage({ workspace, result, eventId }: {
   const [id, setId] = useState(movers[0].id)
   const [showRoute, setShowRoute] = useState(true)
   const target = movers.find(e => e.id === id)!
-  const speed = target.maxSpeedKmh ?? (['worker', 'agv'].includes(target.type) ? 4 : 8)
+  const speed = speedKmh(target)
   const [limit, setLimit] = useState<number | null>(null)
   const value = limit ?? (speed === 1 ? 2 : Math.max(1, Math.round(speed * 0.65)))
   const [trial, setTrial] = useState<LiveResult | null>(null)
@@ -246,7 +247,7 @@ export function LivePage({ workspace, result, eventId }: {
             <h3 className="sim__common-title">속도 변경 시험 · {target.label}</h3>
             <div className="live__speed">
               <span>{speed} →</span>
-              <input type="number" aria-label="시험 속도" min={1} max={25} value={value || ''} disabled={testing}
+              <input type="number" aria-label="시험 속도" min={1} max={25} step={0.01} value={value || ''} disabled={testing}
                 onChange={e => { resetTrial(); setLimit(Number(e.target.value)) }} />
               <span>km/h</span>
               <Button variant="primary" size="sm" onClick={compare} disabled={testing || value === speed || value < 1 || value > 25}>

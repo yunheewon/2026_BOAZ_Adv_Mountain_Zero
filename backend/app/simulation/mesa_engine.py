@@ -1,13 +1,10 @@
-"""Mesa 기반 창고 모델. 직사각형 형상으로 동시 이동을 예약한다.
-
-이 모델의 속도 제한·통행 대기는 운동학적 규칙이며 제동 물리 모델이 아니다.
-회전은 경유점에서 제자리 방향 전환으로 근사한다. 실제 후륜 조향 궤적은 미검증이다.
-"""
+"""Mesa 창고 모델. 물리 기반 주행 및 이전 observe/avoid 시나리오 재현."""
 
 import math
 
 import mesa
 
+from .crossings import decide
 from .geometry import (
     clearance,
     polygons_overlap,
@@ -16,6 +13,7 @@ from .geometry import (
     translating_collision,
     turn_sweeps,
 )
+from .motion import EPS, Path, rounded_path, stopping_distance
 from .routing import Router, intersects_segment, radius
 
 
@@ -70,13 +68,101 @@ class MovingAgent(mesa.Agent):
         return end, heading, distance / dt, distance + 1e-8 >= length
 
 
+class PredictiveAgent(MovingAgent):
+    def __init__(self, model, spec, validated_route=None):
+        super().__init__(model, spec, validated_route)
+        self.loaded = spec.loaded
+        self.wait_s = 0.0
+        self.set_route(self.route, initial=True)
+        if validated_route is None and spec.turn_radius_m:
+            router = Router(model.warehouse, spec)
+            for prev, seg in zip(self.path.segments, self.path.segments[1:]):
+                if not router.segment_allowed(seg.start, seg.end) or (
+                    seg.reverse == prev.reverse
+                    and not router.turn_allowed(seg.start, prev.heading, seg.heading)
+                ):
+                    raise ValueError(f"{spec.id}: 회전 경로가 장애물 또는 작업장 경계와 겹칩니다.")
+
+    def set_route(self, points, initial=False):
+        self.route = rounded_path(points, self.spec.turn_radius_m)
+        self.path = Path(
+            self.route, self.spec, self.model.warehouse.zones, None if initial else self.heading
+        )
+        self.progress = 0.0
+        self.index = 1
+        self.position_m, self.heading = self.path.pose(0)
+        self.brake_at = None
+        self.wait_reason = ""
+        if not initial:
+            self.state = "moving"
+            for pair in list(self.model.encounters):
+                if self in pair:
+                    del self.model.encounters[pair]
+
+    def snapshot(self):
+        row = super().snapshot()
+        row.update(
+            direction="reverse" if self.path.at(self.progress).reverse else "forward",
+            loaded=self.loaded,
+            stopping_distance_m=stopping_distance(self.spec, self.speed),
+            waiting_time_s=self.wait_s,
+        )
+        return row
+
+    def move(self, dt, reason):
+        if self.state == "completed":
+            return
+        now = self.model.clock_s
+        if reason and self.brake_at is None:
+            self.brake_at = now + self.spec.reaction_time_s
+            self.wait_reason = reason
+        # 반응한 주체는 실제로 정지한 다음에 양보를 해제한다.
+        if not reason and self.state == "waiting":
+            self.brake_at = None
+            self.wait_reason = ""
+        if self.brake_at is None:
+            distance, self.speed = self.path.move(self.spec, self.progress, self.speed, dt)
+            self.state = "moving"
+        else:
+            coast = min(dt, max(0, self.brake_at - now)) if self.speed > EPS else 0.0
+            distance = 0.0
+            if coast:
+                distance, self.speed = self.path.move(
+                    self.spec, self.progress, self.speed, coast, True
+                )
+            brake = self.spec.deceleration_mps2
+            braking = min(dt - coast, self.speed / brake)
+            distance += braking * (self.speed - 0.5 * brake * braking)
+            self.speed = max(0.0, self.speed - braking * brake)
+            self.state = "reacting" if coast >= dt - EPS else "braking"
+            if self.speed <= EPS:
+                self.speed = 0.0
+                self.state = "waiting"
+                self.wait_s += max(0.0, dt - coast - braking)
+        self.progress += distance
+        if self.progress >= self.path.length - EPS:
+            self.progress = self.path.length
+            self.state, self.speed, self.wait_reason = "completed", 0.0, ""
+        self.position_m, self.heading = self.path.pose(self.progress)
+        while (
+            self.index < len(self.path.offsets)
+            and self.path.offsets[self.index] <= self.progress + EPS
+        ):
+            self.index += 1
+
+
 class WarehouseModel(mesa.Model):
     def __init__(self, scenario, *, validated_routes=None):
         super().__init__(rng=scenario.seed)
         self.warehouse = scenario
         self.clock_s = 0.0
         routes = validated_routes or {}
-        self.movers = [MovingAgent(self, spec, routes.get(spec.id)) for spec in scenario.agents]
+        self.predictive = scenario.interaction_mode == "predictive"
+        self.encounters = {}
+        self.crossings = [z.bounds_m for z in scenario.zones if z.kind == "crossing"]
+        self.barriers = [o.bounds_m for o in scenario.objects if not o.passable]
+        mover_class = PredictiveAgent if self.predictive else MovingAgent
+        self.movers = [mover_class(self, spec, routes.get(spec.id)) for spec in scenario.agents]
         self.activate()
 
     def active(self):
@@ -123,6 +209,14 @@ class WarehouseModel(mesa.Model):
         dt = self.step_duration_s
         self.activate()
         active = self.active()
+        if self.predictive:
+            # 모든 판단은 같은 프레임에서 끝내고 그 뒤 한꺼번에 움직인다.
+            requests = decide(self, active)
+            for agent in active:
+                agent.move(dt, requests.get(agent))
+            self.clock_s += dt
+            self.activate()
+            return
         old = {a.spec.id: a.position_m for a in active}
         order = [a for a in active if a.state != "completed"]
         proposals = {a.spec.id: a.proposal(dt) for a in order}
